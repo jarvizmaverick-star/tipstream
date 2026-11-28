@@ -38,7 +38,9 @@
       "expo-image",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-audio",
+      "@react-native-vector-icons/feather"
     ],
     "experiments": {
       "typedRoutes": true

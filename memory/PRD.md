@@ -1,0 +1,36 @@
+# TipStream — PRD
+
+## Original problem statement
+Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimalist, black & white, edgy, gradient, soft yet calming, clean, modern, simple. Two sections: a public tipping page (reachable only by link or QR) and an admin panel locked with a code. Livestream overlays: tip alert, milestones and goals, top 10, QR code. Payment by QRIS using my own QRIS, with a manual verification box so I can check bank activity in real time before the alert goes to the overlay. Overlays customizable in design, amounts and text. "Milky bold, clean" sound effects on toggles.
+
+## User choices
+- Audience can only reach the tip page. Overlays are managed in the admin panel and must work in **TikTok Live Studio** (link source).
+- QRIS is set by uploading an image.
+- 6-digit PIN, default 123456, can be changed.
+- Tip Alert and Goal first. Top 10 and QR overlay come later.
+- Custom synthesized sounds bundled in the app. Animations at normal 1x speed.
+
+## Architecture
+- **Backend:** FastAPI + MongoDB in `server.py`. QRIS handling in `qris.py`: opencv decode, EMVCo validation and CRC, static-to-dynamic conversion with tag 54. HTML pages in `pages.py`: `/api/tip`, `/api/overlay/alert`, `/api/overlay/goal`.
+- **Auth:** bcrypt PIN with a 7-day JWT. Lockout for 60s after 5 wrong attempts.
+- **Tip lifecycle:** `waiting` → `pending` (viewer claims "Saya sudah bayar") → `approved` / `rejected`. The total is the amount plus a unique code (1–299) to make matching bank activity easier.
+- **Overlays:** they poll every 2–3s using an overlay key in the URL, and play a Web Audio synthesized chime.
+- **Admin app:** Expo app with a PIN lock screen (`/lock`) and 3 tabs: Verifikasi, Overlay, Pengaturan.
+
+## Implemented (2026-11-28)
+- PIN lock with keypad, shake on error and sounds.
+- Kotak Verifikasi:
+  - realtime polling, stats and filter chips;
+  - detail sheet with approve, and reject with a confirm step;
+  - sound plus toast when a new tip arrives.
+- Overlay editor:
+  - Alert and Goal live preview;
+  - template text, minimum amount, duration, animation, colors, corner radius, toggles;
+  - copy URL, test alert, reset goal.
+- Settings: QR of the tip link, copy and share, QRIS upload with validation, profile and presets, change PIN, rotate overlay key, logout.
+- Public tip page: presets or custom amount, message, dynamic QRIS with a 15-minute countdown, waiting state, then a result screen.
+
+## Backlog
+- P1: Top 10 supporter overlay, QR code overlay, milestone markers on the goal.
+- P1: Tip history export, and auto-expire waiting tips.
+- P2: Custom sound upload, media/TTS alerts, rate limiting on public tip creation.

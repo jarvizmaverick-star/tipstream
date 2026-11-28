@@ -1,0 +1,171 @@
+{
+  "app_name": "TipStream",
+  "personality": "6 Glass / Luxe DARK with Brutalist Mono elements",
+  "personality_one_liner": "A minimalist, B&W, edgy, and soft-calming environment where milky typography meets frosted glass surfaces to make livestream tipping feel premium.",
+  "color": {
+    "surface": "#050505",
+    "onSurface": "#F2F2F2",
+    "surfaceSecondary": "#171717",
+    "onSurfaceSecondary": "#EAEAEA",
+    "surfaceTertiary": "#262626",
+    "onSurfaceTertiary": "#D4D4D4",
+    "surfaceInverse": "#E8E8E8",
+    "onSurfaceInverse": "#0A0A0A",
+    "brand": "#FFFFFF",
+    "brandPrimary": "#FFFFFF",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#333333",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#1A1A1A",
+    "onBrandTertiary": "#FFFFFF",
+    "success": "#66806A",
+    "onSuccess": "#F2F2F2",
+    "warning": "#A39171",
+    "onWarning": "#1A1A1A",
+    "error": "#8C5A5A",
+    "onError": "#F2F2F2",
+    "info": "#4A4A4A",
+    "onInfo": "#F2F2F2",
+    "border": "#262626",
+    "borderStrong": "#404040",
+    "divider": "#1A1A1A",
+    "muted": "#808080",
+    "onBrand": "#0A0A0A"
+  },
+  "typography": {
+    "displayFontFamily": "Outfit",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Maintain generous, calming whitespace. Use padding heavily inside cards, and keep inputs chunky. No cramped margins.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use intense blur over dark tinted backgrounds (e.g., #171717 at 70%) for bottom sheets and the bottom tab bar.",
+      "Apply frosted glass to sticky headers when content scrolls behind.",
+      "Use a gradient scrim (transparent to surface color) behind text overlays on the abstract silk image."
+    ],
+    "dont's": [
+      "Do not use glass on standard list items or small buttons.",
+      "Do not make glass overly transparent (must maintain readability)."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "PIN Auth (Locked)",
+      "purpose": "A secure, edgy login screen for the admin to enter their 6-digit PIN.",
+      "states": {
+        "loading": "A soft pulsing white circle.",
+        "empty": "N/A",
+        "error": "Soft shake animation on the dots, error text in muted error color."
+      },
+      "layout": "Full-bleed background using the 'abstract_silk_bg' image overlaid with a dark gradient scrim (top to bottom). Large 'Outfit' milky bold font for the numeric keypad. Pin dots centered above the keypad."
+    },
+    {
+      "name": "Verification Inbox",
+      "purpose": "Admin's primary workspace to manually approve or reject incoming tip transactions from QRIS in real time.",
+      "states": {
+        "loading": "Skeleton list rows with soft shimmer.",
+        "empty": "A minimalist line-art image ('empty_inbox') centered with the text 'Belum ada mutasi baru' and a muted refresh button.",
+        "error": "A toast message with 'Gagal memuat data' and a retry button."
+      },
+      "layout": "Header with 'Kotak Verifikasi'. Filter pills below header: 'Pending', 'Disetujui', 'Ditolak'. A list of transaction cards (Pengirim, Nominal, Pesan). Implement swipeable rows (GestureHandler) or a fixed action bar on long press. Tapping a card opens a bottom sheet with a full breakdown, including the uploaded QRIS proof, and prominent milky 'Setujui' (Approve) / 'Tolak' (Reject) buttons. List triggers haptics."
+    },
+    {
+      "name": "Overlay Editor",
+      "purpose": "Customize livestream overlays (Tip Alert, Goals) for TikTok Live Studio/OBS and get the link.",
+      "states": {
+        "loading": "A spinner overlaying the preview canvas.",
+        "empty": "N/A",
+        "error": "A small error banner above the save button."
+      },
+      "layout": "Split-screen style. Top section: A fixed landscape-ratio 'Live Preview' canvas simulating the livestream screen. Bottom section: A ScrollView containing a collapsable inspector panel. Toggles for 'Tampilkan Goal', 'Suara Milky Alert', sliders for duration, inputs for min-amount and template text. A sticky bottom bar with a glass effect holding 'Simpan' and 'Salin URL Overlay'."
+    },
+    {
+      "name": "Settings",
+      "purpose": "Manage QRIS barcode, creator info, and get the public tipping link.",
+      "states": {
+        "loading": "Centered spinner.",
+        "empty": "N/A",
+        "error": "Error toast on save failure."
+      },
+      "layout": "List view. Section 1: Profil & QRIS (Upload QRIS via image picker, Name input). Section 2: Keamanan (Ubah PIN). Section 3: Bagikan (Display generated QR code, 'Salin Link Tipping' button). Use surfaceSecondary cards with border dividers."
+    },
+    {
+      "name": "Public Tipping Page",
+      "purpose": "Public web-like view for audience to tip the creator.",
+      "states": {
+        "loading": "Spinner centered on the gradient screen.",
+        "empty": "N/A",
+        "error": "Text showing 'Creator tidak ditemukan'."
+      },
+      "layout": "Accessible via public link. Full screen uses the 'abstract_soft_gradient' image. Top: Creator name and greeting. Middle: Amount preset pills (e.g., 10k, 50k, 100k) and a custom amount input. Below: Message input. When 'Lanjut Bayar' is pressed, it transitions to a QRIS display card with a countdown, instruction to transfer, and a prominent 'Saya sudah bayar' CTA which sends the pending request to the Admin Inbox."
+    }
+  ],
+  "images": {
+    "abstract_silk_bg": {
+      "url": "https://images.unsplash.com/photo-1693648793394-0b76b7eb042e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwxfHxibGFjayUyMGFuZCUyMHdoaXRlJTIwYWJzdHJhY3QlMjBzaWxrJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3OTU5MDkxNzh8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Dark black and white abstract silk background"
+    },
+    "abstract_soft_gradient": {
+      "url": "https://images.unsplash.com/photo-1635776062360-af423602aff3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMHNvZnQlMjBibGFjayUyMGFuZCUyMHdoaXRlJTIwZ3JhZGllbnQlMjBiYWNrZ3JvdW5kJTIwY2FsbWluZ3xlbnwwfHx8fDE3OTU5MDkxNjd8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Soft blurred black and white gradient"
+    },
+    "empty_inbox": {
+      "url": "https://images.unsplash.com/photo-1711602741026-22e8a7df1a51?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwY2xlYW4lMjBlbXB0eSUyMHN0YXRlJTIwbGluZSUyMGFydHxlbnwwfHx8fDE3OTU5MDkxNjd8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Minimalist clean empty state line art"
+    }
+  },
+  "haptics": {
+    "PIN_keypad_press": "light",
+    "toggle_switch": "medium",
+    "filter_pill_select": "light",
+    "approve_reject_action": "success",
+    "copy_link": "success"
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the B&W 'edgy yet calming' aesthetic. Do not inject blues, purples, or colorful accents. Ensure `#FFFFFF` and `#050505` create stark but polished contrast.",
+    "The UI language must be entirely in Indonesian (e.g., 'Verifikasi', 'Pengaturan', 'Tipping', 'Simpan').",
+    "For toggles, wire up a sound effect placeholder (`PlaySound('milky_bold')`) alongside the haptics as requested in the problem statement.",
+    "Implement the animations at a normal 1x scale using `react-native-reanimated`. No artificial delays or slow cinematic transitions. Keep it snappy but fluid.",
+    "The 'Overlay Editor' must function smoothly on mobile: a fixed preview area at the top and a scrollable inspector below. Based on research, do not crowd the canvas; use bottom-sheet collapsable panels for deep customization settings.",
+    "For the 'Verification Inbox', list elements should trigger a bottom-sheet (Gorhom) to review full details before tapping the manual approve/reject CTA, prioritizing cognitive clarity over dense dashboards.",
+    "Ensure 'Saya sudah bayar' on the public screen updates the state so the Admin sees the transaction pop up in real-time in the Verification Inbox."
+  ]
+}

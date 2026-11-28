@@ -1,0 +1,224 @@
+"""Inline HTML pages: public tip page and TikTok Live Studio / OBS overlays."""
+
+FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
+         '<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&'
+         'family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">')
+
+COMMON_JS = r"""
+const rp = n => 'Rp ' + Number(n||0).toLocaleString('id-ID');
+const esc = s => String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let actx;
+function tone(f0, f1, dur, vol, delay){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = actx.currentTime + (delay||0);
+    const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain();
+    o.type='sine'; o2.type='triangle';
+    o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur*0.6);
+    o2.frequency.setValueAtTime(f0*2,t); o2.frequency.exponentialRampToValueAtTime(f1*2,t+dur*0.6);
+    const g2 = actx.createGain(); g2.gain.value = 0.18;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(actx.destination);
+    o.start(t); o2.start(t); o.stop(t+dur+0.02); o2.stop(t+dur+0.02);
+  }catch(e){}
+}
+"""
+
+TIP_PAGE = r"""<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Kirim Tip</title>""" + FONTS + r"""
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Plus Jakarta Sans',sans-serif;color:#F2F2F2;min-height:100vh;background:#050505;
+background-image:radial-gradient(120% 70% at 10% 0%,#2a2a2a 0%,transparent 55%),radial-gradient(90% 60% at 100% 100%,#1d1d1d 0%,transparent 60%);}
+.wrap{max-width:440px;margin:0 auto;padding:40px 20px 48px}
+.badge{display:inline-flex;gap:8px;align-items:center;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#808080}
+.dot{width:8px;height:8px;border-radius:9px;background:#fff;box-shadow:0 0 12px #fff;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+h1{font-family:Outfit;font-weight:800;font-size:40px;line-height:1.05;margin:16px 0 8px;letter-spacing:-.02em}
+.greet{color:#a3a3a3;font-size:15px;line-height:1.5}
+.card{margin-top:28px;background:rgba(23,23,23,.72);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+border:1px solid #262626;border-radius:24px;padding:24px;animation:rise .35s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+label{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#808080;margin:18px 0 8px}
+label:first-child{margin-top:0}
+input,textarea{width:100%;background:#0d0d0d;border:1px solid #262626;border-radius:16px;color:#F2F2F2;
+font:500 16px 'Plus Jakarta Sans';padding:16px;outline:none;transition:border-color .2s}
+input:focus,textarea:focus{border-color:#8a8a8a}
+textarea{resize:none;height:92px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid #333;background:transparent;color:#EAEAEA;border-radius:999px;padding:10px 16px;font:600 14px Outfit;cursor:pointer;transition:all .2s}
+.chip.on{background:#fff;color:#000;border-color:#fff}
+.btn{width:100%;margin-top:24px;border:0;border-radius:999px;padding:18px;font:800 17px Outfit;letter-spacing:.02em;cursor:pointer;
+background:linear-gradient(135deg,#fff 0%,#cfcfcf 100%);color:#000;transition:transform .12s}
+.btn:active{transform:scale(.97)} .btn:disabled{opacity:.5}
+.ghost{background:transparent;color:#d4d4d4;border:1px solid #333;margin-top:12px}
+.err{color:#c98d8d;font-size:14px;margin-top:12px;min-height:18px}
+.qr{background:#fff;border-radius:20px;padding:14px;margin:8px auto 0;width:100%;max-width:300px}
+.qr img{width:100%;display:block}
+.total{font-family:Outfit;font-weight:800;font-size:34px;text-align:center;margin-top:18px}
+.muted{color:#808080;font-size:13px;text-align:center;line-height:1.5;margin-top:6px}
+.timer{font:600 14px Outfit;text-align:center;margin-top:10px;color:#d4d4d4}
+.state{text-align:center;padding:16px 0}
+.ring{width:64px;height:64px;border-radius:99px;border:2px solid #333;border-top-color:#fff;margin:8px auto 20px;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.big{font:800 26px Outfit;margin-bottom:8px}
+.foot{text-align:center;color:#4a4a4a;font-size:12px;margin-top:28px;letter-spacing:.1em}
+</style></head><body><div class="wrap">
+<div class="badge"><span class="dot"></span>Live Tipping</div>
+<h1 id="name">…</h1><p class="greet" id="greet"></p>
+<div class="card" id="card"><div class="state"><div class="ring"></div></div></div>
+<div class="foot">PEMBAYARAN VIA QRIS · DIVERIFIKASI MANUAL</div>
+</div>
+<script>""" + COMMON_JS + r"""
+const card = document.getElementById('card');
+let P, amount = 0, tip, timerInt, pollInt;
+const click = () => tone(520, 760, .12, .25);
+async function j(url, opt){ const r = await fetch(url, opt); const d = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(typeof d.detail==='string'?d.detail:'Terjadi kesalahan'); return d; }
+async function init(){
+  try{ P = await j('/api/public/profile'); }catch(e){ card.innerHTML='<div class="state"><div class="big">Creator tidak ditemukan</div></div>'; return; }
+  document.getElementById('name').textContent = P.creator_name;
+  document.getElementById('greet').textContent = P.greeting;
+  document.title = 'Tip untuk ' + P.creator_name;
+  if(!P.qris_ready){ card.innerHTML='<div class="state"><div class="big">Belum siap</div><p class="muted">Creator belum mengatur QRIS.</p></div>'; return; }
+  form();
+}
+function form(){
+  card.style.animation='none'; card.offsetHeight; card.style.animation='';
+  card.innerHTML = `<label>Nama kamu</label><input id="f-name" maxlength="30" placeholder="Nama atau username" data-testid="tip-name-input">
+  <label>Nominal</label><div class="chips" id="chips">${P.presets.map(p=>`<button class="chip" data-v="${p}" data-testid="tip-preset-${p}">${rp(p).replace('Rp ','')}</button>`).join('')}</div>
+  <input id="f-amount" inputmode="numeric" style="margin-top:10px" placeholder="Nominal lain (min ${rp(P.min_amount)})" data-testid="tip-amount-input">
+  <label>Pesan</label><textarea id="f-msg" maxlength="200" placeholder="Tulis pesan untuk ditampilkan di live" data-testid="tip-message-input"></textarea>
+  <button class="btn" id="go" data-testid="tip-submit-button">Lanjut Bayar</button><div class="err" id="err" data-testid="tip-error"></div>`;
+  const amt = document.getElementById('f-amount');
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { click();
+    document.querySelectorAll('.chip').forEach(x=>x.classList.remove('on')); c.classList.add('on');
+    amount = +c.dataset.v; amt.value = amount.toLocaleString('id-ID'); });
+  amt.oninput = () => { const v = amt.value.replace(/\D/g,''); amount = +v; amt.value = v ? (+v).toLocaleString('id-ID') : '';
+    document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', +x.dataset.v===amount)); };
+  document.getElementById('go').onclick = submit;
+}
+async function submit(){
+  const err = document.getElementById('err'), btn = document.getElementById('go');
+  const name = document.getElementById('f-name').value.trim(), message = document.getElementById('f-msg').value.trim();
+  if(!name) return err.textContent='Isi nama kamu dulu ya';
+  if(amount < P.min_amount) return err.textContent='Minimal tip ' + rp(P.min_amount);
+  click(); btn.disabled = true; btn.textContent='Membuat QRIS…';
+  try{ const d = await j('/api/public/tips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,amount,message})});
+    tip = d.tip; showQr(d); }
+  catch(e){ err.textContent = e.message; btn.disabled=false; btn.textContent='Lanjut Bayar'; }
+}
+function showQr(d){
+  card.style.animation='none'; card.offsetHeight; card.style.animation='';
+  card.innerHTML = `<p class="muted" style="margin:0 0 10px">Scan dengan e-wallet / m-banking apa saja</p>
+  <div class="qr"><img src="${d.qr}" alt="QRIS" data-testid="tip-qris-image"></div>
+  <div class="total" data-testid="tip-total">${rp(tip.total)}</div>
+  <p class="muted">Bayar <b>tepat</b> sesuai nominal (termasuk kode unik ${tip.unique_code}) agar mudah diverifikasi.<br>${esc(d.merchant)}</p>
+  <div class="timer" id="timer"></div>
+  <button class="btn" id="paid" data-testid="tip-paid-button">Saya sudah bayar</button>
+  <button class="btn ghost" id="back" data-testid="tip-cancel-button">Batal</button>`;
+  const end = new Date(d.expires_at).getTime();
+  const tick = () => { const s = Math.max(0, Math.floor((end-Date.now())/1000));
+    document.getElementById('timer').textContent = s ? `Berlaku ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}` : 'QRIS kedaluwarsa, buat ulang';
+    if(!s){ clearInterval(timerInt); document.getElementById('paid').disabled = true; } };
+  tick(); timerInt = setInterval(tick, 1000);
+  document.getElementById('back').onclick = () => { clearInterval(timerInt); amount = 0; form(); };
+  document.getElementById('paid').onclick = async () => { click(); clearInterval(timerInt);
+    try{ await j(`/api/public/tips/${tip.id}/paid`,{method:'POST'}); waiting(); }catch(e){ alert(e.message); } };
+}
+function waiting(){
+  card.innerHTML = `<div class="state" data-testid="tip-waiting-state"><div class="ring"></div><div class="big">Menunggu verifikasi</div>
+  <p class="muted">Creator sedang mengecek mutasi. Tip kamu akan muncul di live setelah disetujui.</p></div>`;
+  pollInt = setInterval(async () => { try{ const s = await j(`/api/public/tips/${tip.id}`);
+    if(s.status==='approved'||s.status==='rejected'){ clearInterval(pollInt); done(s.status==='approved'); } }catch(e){} }, 3000);
+}
+function done(ok){
+  if(ok){ tone(523,540,.35,.3); tone(784,800,.5,.25,.12); }
+  card.innerHTML = `<div class="state" data-testid="tip-result-state"><div class="big">${ok?'Terima kasih!':'Tip ditolak'}</div>
+  <p class="muted">${ok?'Tip kamu sudah dikonfirmasi dan tampil di live.':'Pembayaran tidak ditemukan. Hubungi creator jika kamu sudah membayar.'}</p>
+  <button class="btn" id="again" data-testid="tip-again-button">Kirim tip lagi</button></div>`;
+  document.getElementById('again').onclick = () => { amount = 0; form(); };
+}
+init();
+</script></body></html>"""
+
+
+ALERT_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Tip Alert</title>""" + FONTS + r"""
+<style>
+html,body{margin:0;background:transparent;overflow:hidden;height:100%}
+body{display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans',sans-serif}
+#box{opacity:0;max-width:86vw;min-width:320px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
+.amt{font-family:Outfit;font-weight:800;font-size:56px;letter-spacing:-.02em;line-height:1}
+.ttl{font-family:Outfit;font-weight:600;font-size:26px;margin-top:12px;line-height:1.25}
+.msg{font-size:20px;margin-top:12px;opacity:.85;line-height:1.4}
+.show.pop{animation:popIn .45s cubic-bezier(.2,1.4,.4,1) forwards}
+.show.slide{animation:slideIn .45s ease-out forwards}
+.show.fade{animation:fadeIn .45s ease-out forwards}
+.hide{animation:fadeOut .4s ease-in forwards}
+@keyframes popIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+@keyframes slideIn{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0;transform:scale(.96)}}
+</style></head><body><div id="box"></div>
+<script>""" + COMMON_JS + r"""
+const key = new URLSearchParams(location.search).get('key');
+const box = document.getElementById('box');
+let cursor = null, queue = [], busy = false, cfg = null, seen = new Set();
+async function poll(){
+  try{
+    const r = await fetch(`/api/overlay/data/alerts?key=${encodeURIComponent(key)}&after=${encodeURIComponent(cursor||'9')}`);
+    const d = await r.json(); cfg = d.config;
+    if(cursor === null){ cursor = d.server_time; return; }
+    d.alerts.forEach(a => { if(!seen.has(a.id)){ seen.add(a.id); queue.push(a); } cursor = a.approved_at > cursor ? a.approved_at : cursor; });
+    next();
+  }catch(e){}
+}
+function next(){
+  if(busy || !queue.length || !cfg) return;
+  busy = true; const a = queue.shift(), c = cfg;
+  const title = esc(c.template).replace(/\{name\}/g, `<b>${esc(a.name)}</b>`).replace(/\{amount\}/g, rp(a.amount)).replace(/\{message\}/g, esc(a.message));
+  box.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`;
+  box.style.color = c.text_color; box.style.borderRadius = c.radius + 'px';
+  box.innerHTML = `<div class="amt" style="color:${c.accent_color}">${rp(a.amount)}</div><div class="ttl">${title}</div>` +
+    (c.show_message && a.message ? `<div class="msg">“${esc(a.message)}”</div>` : '');
+  box.className = 'show ' + c.animation;
+  if(c.sound){ const v = Math.max(0.01, Math.min(1, c.volume)) * .5; tone(523,540,.35,v); tone(784,800,.55,v*.9,.12); tone(1046,1060,.6,v*.5,.24); }
+  setTimeout(() => { box.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);
+}
+poll(); setInterval(poll, 2000);
+</script></body></html>"""
+
+
+GOAL_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Goal</title>""" + FONTS + r"""
+<style>
+html,body{margin:0;background:transparent;overflow:hidden}
+body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif}
+#g{padding:20px 24px;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.35);opacity:0;animation:fadeIn .45s ease-out forwards}
+@keyframes fadeIn{to{opacity:1}}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.t{font-family:Outfit;font-weight:800;font-size:24px}
+.p{font-family:Outfit;font-weight:600;font-size:20px}
+.track{height:18px;border-radius:99px;background:rgba(255,255,255,.12);margin:14px 0 10px;overflow:hidden}
+.bar{height:100%;border-radius:99px;width:0;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.n{font-size:16px;opacity:.85}
+</style></head><body><div id="g"><div class="row"><div class="t" id="t"></div><div class="p" id="p"></div></div>
+<div class="track"><div class="bar" id="bar"></div></div><div class="n" id="n"></div></div>
+<script>""" + COMMON_JS + r"""
+const key = new URLSearchParams(location.search).get('key');
+async function poll(){
+  try{
+    const d = await (await fetch(`/api/overlay/data/goal?key=${encodeURIComponent(key)}`)).json(); const c = d.config;
+    const pct = c.target ? Math.min(100, d.current / c.target * 100) : 0;
+    const g = document.getElementById('g');
+    g.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`; g.style.color = c.text_color; g.style.borderRadius = c.radius + 'px';
+    document.getElementById('t').textContent = c.title;
+    document.getElementById('p').textContent = c.show_percent ? Math.floor(pct) + '%' : '';
+    const bar = document.getElementById('bar'); bar.style.width = pct + '%';
+    bar.style.background = `linear-gradient(90deg, ${c.bar_from}, ${c.bar_to})`;
+    document.getElementById('n').textContent = `${rp(d.current)} / ${rp(c.target)}`;
+  }catch(e){}
+}
+poll(); setInterval(poll, 3000);
+</script></body></html>"""

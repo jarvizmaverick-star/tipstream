@@ -1,0 +1,60 @@
+import { router } from "expo-router";
+import { storage } from "@/src/utils/storage";
+
+export const BASE = process.env.EXPO_PUBLIC_BACKEND_URL as string;
+const TOKEN_KEY = "admin_token";
+
+export const getToken = () => storage.getItem<string | null>(TOKEN_KEY, null);
+export const setToken = (t: string) => storage.setItem(TOKEN_KEY, t);
+export const clearToken = () => storage.removeItem(TOKEN_KEY);
+
+export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getToken();
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (init.body && typeof init.body === "string") headers["Content-Type"] = "application/json";
+  const r = await fetch(`${BASE}/api${path}`, { ...init, headers });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/auth/login" && path !== "/auth/change-pin") {
+    await clearToken();
+    router.replace("/lock");
+  }
+  if (!r.ok) {
+    const d = data?.detail;
+    throw new Error(typeof d === "string" ? d : Array.isArray(d) ? "Data tidak valid" : "Terjadi kesalahan");
+  }
+  return data as T;
+}
+
+export const rp = (n: number) => "Rp " + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+export const rpShort = (n: number) =>
+  n >= 1_000_000 ? `Rp ${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0).replace(".", ",")}jt`
+  : n >= 1000 ? `Rp ${(n / 1000).toFixed(n % 1000 ? 1 : 0).replace(".", ",")}rb` : rp(n);
+
+export type Tip = {
+  id: string; name: string; amount: number; unique_code: number; total: number; message: string;
+  status: "waiting" | "pending" | "approved" | "rejected"; created_at: string; claimed_at?: string | null;
+  approved_at?: string | null;
+};
+
+export type AlertConfig = {
+  template: string; show_message: boolean; min_amount: number; duration: number; sound: boolean; volume: number;
+  bg_from: string; bg_to: string; text_color: string; accent_color: string; radius: number;
+  animation: "pop" | "slide" | "fade";
+};
+
+export type GoalConfig = {
+  title: string; target: number; bg_from: string; bg_to: string; bar_from: string; bar_to: string;
+  text_color: string; show_percent: boolean; radius: number;
+};
+
+export type Settings = {
+  creator_name: string; greeting: string; min_amount: number; presets: number[]; qris_payload: string;
+  qris_merchant: string; overlay_key: string; goal_started_at: string; alert: AlertConfig; goal: GoalConfig;
+};
+
+export type Stats = { pending: number; today_total: number; today_count: number; goal_current: number; goal_target: number };
+
+export const tipLink = () => `${BASE}/api/tip`;
+export const overlayUrl = (kind: "alert" | "goal", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;

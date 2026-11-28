@@ -1,0 +1,49 @@
+{
+  "summary": "Backend: 19/19 pytest pass (auth, change-pin + restore to 123456, QRIS upload sample -> TIPSTREAM TEST, invalid image/non-QRIS -> 400, public profile/tips/paid/status, admin tips filters, approve/reject, stats goal_current, overlay data alerts/goal + 403 on a wrong key, overlay HTML pages, test alert, settings round-trip, goal reset). The dynamic QRIS payload was checked by hand: tag 01=12, tag 54 placed in order, CRC recalculated. Frontend (390x844): these work: PIN wrong/right, the tabs, inbox stats/cards/sheet approve+reject, the filter chips, the Overlay tab (template, stepper, animation chip, toggles, save persists, test alert, copy URL, goal tab save), and the Settings tab (QR image, copy link, profile save, wrong-PIN change error). Public /api/tip end-to-end works: preset/name validation, QRIS shown with total=amount+code, paid -> waiting -> admin approve -> tip-result-state; the alert overlay page shows the alert; reject shows the 'Tip ditolak' state; goal overlay page renders. One bug: logout (and the 401 auto-redirect) does not return to the PIN screen because of an Expo Router route conflict. Deprecated API detected: expo-router/unstable-native-tabs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/public/tips/{id}/paid", "issue": "The PAY_WINDOW expiry is not enforced. A viewer can claim payment on an expired tip, and 'waiting' tips (cancelled or abandoned) are never expired or cleaned up, so they pile up in the DB. The tip page 'Batal' button leaves the tip in 'waiting' forever."},
+      {"endpoint": "POST /api/public/tips", "issue": "No rate limiting on a public, unauthenticated endpoint. Anyone can spam tip records."},
+      {"endpoint": "POST /api/auth/login", "issue": "No brute-force throttling or lockout for a 6-digit PIN (1M combinations)."},
+      {"endpoint": "POST /api/admin/tips/{id}/approve", "issue": "Allows approving 'waiting' tips (the viewer never claimed payment). This may be intended, but the UI never lists waiting tips."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Logout / 401 redirect", "issue": "After tapping logout-button, the app goes to the Kotak Verifikasi tab (empty stats, spinner, repeated 401s in console) instead of the PIN screen. RCA: app/index.tsx (PIN) and app/(tabs)/index.tsx both resolve to the route '/'. router.replace('/') called from inside (tabs) resolves to the tabs index. Reference: app/(tabs)/settings.tsx:89 and src/api.ts:20", "testID": "logout-button", "priority": "HIGH"},
+      {"component": "TipSheet", "issue": "Flaky: on the first open, the sheet sat outside the viewport during the SlideInDown animation, and Playwright could not click tip-approve-button. Later opens were fine. During that flaky run the tip ended up 'rejected' with no deliberate reject tap. The cause is not confirmed, but reject has no confirmation or undo, so a mis-tap is irreversible.", "testID": "tip-sheet", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Inbox", "issues": ["The stat-today value is truncated to 'Rp 22....' at 390px width. Use adjustsFontSizeToFit or a compact format like 'Rp 22rb'."]},
+      {"screen": "PIN", "issues": ["pin-error text color #8C5A5A on near-black gives about 3.7:1 contrast, below the 4.5:1 minimum for small text."]},
+      {"screen": "Overlay", "issues": ["Uses a plain ScrollView with TextInputs (template, min amount, goal title/target). Use KeyboardAwareScrollView as Settings does, so the keyboard doesn't cover the inputs on native."]}
+    ],
+    "react_native_issues": [
+      {"component": "unstable-native-tabs", "issue": "The expo-router/unstable-native-tabs import is deprecated (Metro warns about it); use expo-router/native-tabs. Reference: app/(tabs)/_layout.tsx:3"},
+      {"component": "route-conflict", "issue": "Duplicate '/' route: app/index.tsx and app/(tabs)/index.tsx. Reference: app/index.tsx:1, app/(tabs)/index.tsx:1"}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_tipstream_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix the logout and 401 redirect: move the PIN screen to its own route (e.g. app/lock.tsx) and router.replace('/lock'), or move tabs under a path segment. Update app/index.tsx, settings.tsx:89 and src/api.ts:20 accordingly. Also stop react-query polling on 401.",
+    "Change the import in app/(tabs)/_layout.tsx from expo-router/unstable-native-tabs to expo-router/native-tabs.",
+    "Add a confirm step or undo toast for reject in TipSheet. Consider making the sheet animation more robust on web.",
+    "Fix the stat-today truncation on the inbox. Raise the contrast of the pin-error color.",
+    "Use KeyboardAwareScrollView in overlay.tsx.",
+    "Optional hardening: expire waiting tips after PAY_WINDOW (reject claims after expiry, and add a cancel endpoint for the 'Batal' button). Add PIN login throttling and rate limiting on public tip creation."
+  ],
+  "critical_code_review_comments": [
+    "The alert overlay injects config colors (accent_color) into innerHTML without sanitizing (pages.py ALERT_PAGE). Only an admin can set them, but validate the hex colors server-side with a Pydantic pattern.",
+    "Viewer fields (name/message) are escaped via esc() in the overlay: good.",
+    "The goal/stats timezone uses a fixed UTC+7 offset for 'today'. Acceptable for an Indonesian WIB-only app."
+  ],
+  "updated_files": ["/app/backend/tests/test_tipstream_api.py (new)"],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "~90% (logout redirect broken; one flaky sheet open)"},
+  "seed_data_creation": "Created TEST_* tips and test alerts, then deleted all 11 by id after testing. Settings (creator name, alert/goal config) and the PIN 123456 were restored. NOTE: POST /api/admin/goal/reset was executed as requested, so goal_started_at was reset (goal progress now counts from the test time). The cleanup may also have removed one of the main agent's own is_test 'Penonton Setia' test alerts created after 23:45. These do not affect the inbox or the goal.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend tests with EXPO_BACKEND_URL=$EXPO_PUBLIC_BACKEND_URL (frontend/.env uses the EXPO_PUBLIC_ prefix) and pytest -n 0 (xdist is enabled by default and breaks the ordered tests). test_goal_reset resets live goal progress. Check that logout lands on pin-screen.",
+  "rca_of_issue": "Logout bug: Expo Router maps both app/index.tsx and app/(tabs)/index.tsx to '/'. router.replace('/') from within the tabs group resolves to the tabs index, so the user stays in the admin tabs with the token cleared (401 loop). Repro: log in -> Pengaturan -> Kunci Admin -> you land on Kotak Verifikasi with a spinner and no PIN screen. A page reload does show the PIN screen."
+}

@@ -1,108 +1,468 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
+import io
 import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
+import random
+import secrets
+import time
 import uuid
-from datetime import datetime, timezone
+from contextlib import suppress
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated, Literal, Optional
 
+import bcrypt
+import jwt
+import segno
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import HTMLResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+from pymongo import ASCENDING, DESCENDING, IndexModel
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+import qris  # noqa: E402
+import pages  # noqa: E402
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
+client = AsyncIOMotorClient(os.environ['MONGO_URL'])
+db = client[os.environ['DB_NAME']]
+JWT_SECRET = os.environ['JWT_SECRET']
+TOKEN_DAYS = 7
+PAY_WINDOW_MIN = 15
+_attempts: dict[str, dict] = {}
+HEX = r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+Hex = Annotated[str, Field(pattern=HEX)]
+
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
+    "tips": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+        IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
+        IndexModel([("approved_at", ASCENDING)], name="approved_at"),
     ],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+            except Exception as exc:
+                logging.getLogger(__name__).error("ensure_indexes(%s): %s", collection, exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
 
-# Probe endpoint for the deployer and pod health checks: root-level (not /api), no DB call.
+
 @app.get("/health", include_in_schema=False)
 @app.head("/health", include_in_schema=False)
 async def health():
     return {"status": "ok"}
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+
+api = APIRouter(prefix="/api")
+bearer = HTTPBearer(auto_error=False)
 
 
-# Define Models
-class StatusCheck(BaseModel):
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(d: datetime) -> str:
+    return d.isoformat()
+
+
+# ---------------- Models ----------------
+class AlertConfig(BaseModel):
+    template: str = "{name} baru saja tip {amount}"
+    show_message: bool = True
+    min_amount: int = 1000
+    duration: int = 6
+    sound: bool = True
+    volume: float = 0.8
+    bg_from: Hex = "#0A0A0A"
+    bg_to: Hex = "#3A3A3A"
+    text_color: Hex = "#FFFFFF"
+    accent_color: Hex = "#FFFFFF"
+    radius: int = 24
+    animation: Literal["pop", "slide", "fade"] = "pop"
+
+
+class GoalConfig(BaseModel):
+    title: str = "Goal Live Hari Ini"
+    target: int = 500000
+    bg_from: Hex = "#0A0A0A"
+    bg_to: Hex = "#262626"
+    bar_from: Hex = "#FFFFFF"
+    bar_to: Hex = "#8A8A8A"
+    text_color: Hex = "#FFFFFF"
+    show_percent: bool = True
+    radius: int = 20
+
+
+class Settings(BaseModel):
+    creator_name: str = "Creator"
+    greeting: str = "Dukung live aku lewat tip ya, makasih banyak!"
+    min_amount: int = 1000
+    presets: list[int] = [5000, 10000, 25000, 50000, 100000]
+    qris_payload: str = ""
+    qris_merchant: str = ""
+    overlay_key: str = Field(default_factory=lambda: secrets.token_urlsafe(12))
+    goal_started_at: str = Field(default_factory=lambda: iso(now()))
+    alert: AlertConfig = Field(default_factory=AlertConfig)
+    goal: GoalConfig = Field(default_factory=GoalConfig)
+
+
+class SettingsUpdate(BaseModel):
+    creator_name: Optional[str] = Field(None, min_length=1, max_length=40)
+    greeting: Optional[str] = Field(None, max_length=160)
+    min_amount: Optional[int] = Field(None, ge=1000)
+    presets: Optional[list[int]] = None
+    alert: Optional[AlertConfig] = None
+    goal: Optional[GoalConfig] = None
+
+
+class Tip(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    name: str
+    amount: int
+    unique_code: int = 0
+    total: int = 0
+    message: str = ""
+    status: Literal["waiting", "pending", "approved", "rejected"] = "waiting"
+    is_test: bool = False
+    created_at: str = Field(default_factory=lambda: iso(now()))
+    claimed_at: Optional[str] = None
+    approved_at: Optional[str] = None
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+    @classmethod
+    def from_mongo(cls, doc: dict) -> "Tip":
+        doc = dict(doc)
+        doc.pop("_id", None)
+        return cls(**doc)
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+    def to_mongo(self) -> dict:
+        return self.model_dump()
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+class TipCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=30)
+    amount: int = Field(ge=1000, le=100_000_000)
+    message: str = Field("", max_length=200)
 
-# Include the router in the main app
-app.include_router(api_router)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+class PinBody(BaseModel):
+    pin: str = Field(pattern=r"^\d{6}$")
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+class ChangePinBody(BaseModel):
+    current_pin: str = Field(pattern=r"^\d{6}$")
+    new_pin: str = Field(pattern=r"^\d{6}$")
+
+
+class QrisText(BaseModel):
+    payload: str
+
+
+# ---------------- Helpers ----------------
+async def get_settings() -> Settings:
+    doc = await db.settings.find_one({"_id": "main"})
+    if not doc:
+        s = Settings()
+        await db.settings.insert_one({"_id": "main", **s.model_dump()})
+        return s
+    doc.pop("_id", None)
+    return Settings(**doc)
+
+
+async def save_settings(fields: dict) -> Settings:
+    await db.settings.update_one({"_id": "main"}, {"$set": fields}, upsert=True)
+    return await get_settings()
+
+
+def hash_pin(pin: str) -> str:
+    return bcrypt.hashpw(pin.encode(), bcrypt.gensalt(rounds=12)).decode()
+
+
+def pin_ok(pin: str, stored: str) -> bool:
+    try:
+        return bcrypt.checkpw(pin.encode(), stored.encode())
+    except (ValueError, TypeError):
+        return False
+
+
+async def require_admin(cred: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer)]):
+    if not cred:
+        raise HTTPException(401, "Sesi tidak ditemukan")
+    try:
+        payload = jwt.decode(cred.credentials, JWT_SECRET, algorithms=["HS256"])
+        if payload.get("sub") != "admin":
+            raise jwt.InvalidTokenError()
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Sesi berakhir, masukkan PIN lagi")
+    return payload
+
+
+async def check_overlay_key(key: str) -> Settings:
+    s = await get_settings()
+    if not secrets.compare_digest(key, s.overlay_key):
+        raise HTTPException(403, "Overlay key salah")
+    return s
+
+
+async def goal_progress(s: Settings) -> int:
+    pipeline = [
+        {"$match": {"status": "approved", "is_test": False, "approved_at": {"$gte": s.goal_started_at}}},
+        {"$group": {"_id": None, "sum": {"$sum": "$amount"}}},
+    ]
+    res = await db.tips.aggregate(pipeline).to_list(1)
+    return res[0]["sum"] if res else 0
+
+
+def qr_data_uri(data: str, scale: int = 8) -> str:
+    return segno.make(data, error="m").png_data_uri(scale=scale, border=2)
+
+
+# ---------------- Auth ----------------
+@api.post("/auth/login")
+async def login(body: PinBody):
+    st = _attempts.get("admin", {"n": 0, "until": 0.0})
+    if st["until"] > time.time():
+        raise HTTPException(429, f"Terlalu banyak percobaan. Coba lagi dalam {int(st['until'] - time.time()) + 1} detik")
+    admin = await db.admin.find_one({"_id": "admin"})
+    if not admin or not pin_ok(body.pin, admin["pin_hash"]):
+        st["n"] += 1
+        if st["n"] >= 5:
+            st = {"n": 0, "until": time.time() + 60}
+        _attempts["admin"] = st
+        raise HTTPException(401, "PIN salah")
+    _attempts.pop("admin", None)
+    t = now()
+    token = jwt.encode({"sub": "admin", "iat": t, "exp": t + timedelta(days=TOKEN_DAYS)}, JWT_SECRET, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@api.post("/auth/change-pin")
+async def change_pin(body: ChangePinBody, _=Depends(require_admin)):
+    admin = await db.admin.find_one({"_id": "admin"})
+    if not admin or not pin_ok(body.current_pin, admin["pin_hash"]):
+        raise HTTPException(401, "PIN lama salah")
+    await db.admin.update_one({"_id": "admin"}, {"$set": {"pin_hash": hash_pin(body.new_pin)}})
+    return {"ok": True}
+
+
+@api.get("/auth/me")
+async def me(_=Depends(require_admin)):
+    return {"ok": True}
+
+
+# ---------------- Admin ----------------
+@api.get("/admin/settings", response_model=Settings)
+async def admin_settings(_=Depends(require_admin)):
+    return await get_settings()
+
+
+@api.put("/admin/settings", response_model=Settings)
+async def update_settings(body: SettingsUpdate, _=Depends(require_admin)):
+    fields = body.model_dump(exclude_none=True)
+    if "presets" in fields:
+        fields["presets"] = sorted({p for p in fields["presets"] if 1000 <= p <= 100_000_000})[:6]
+    return await save_settings(fields)
+
+
+@api.post("/admin/qris", response_model=Settings)
+async def upload_qris(image: UploadFile = File(...), _=Depends(require_admin)):
+    data = await image.read()
+    try:
+        payload = qris.decode_image(data)
+        info = qris.validate(payload)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await save_settings({"qris_payload": payload, "qris_merchant": info["merchant_name"]})
+
+
+@api.post("/admin/qris/text", response_model=Settings)
+async def set_qris_text(body: QrisText, _=Depends(require_admin)):
+    try:
+        info = qris.validate(body.payload)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await save_settings({"qris_payload": body.payload.strip(), "qris_merchant": info["merchant_name"]})
+
+
+@api.post("/admin/overlay/rotate-key", response_model=Settings)
+async def rotate_key(_=Depends(require_admin)):
+    return await save_settings({"overlay_key": secrets.token_urlsafe(12)})
+
+
+@api.get("/admin/tips", response_model=list[Tip])
+async def list_tips(status: Literal["pending", "approved", "rejected", "waiting"] = "pending",
+                    limit: int = Query(100, ge=1, le=300), _=Depends(require_admin)):
+    sort_key = "claimed_at" if status == "pending" else "created_at"
+    docs = await db.tips.find({"status": status, "is_test": False}).sort(sort_key, -1).limit(limit).to_list(limit)
+    return [Tip.from_mongo(d) for d in docs]
+
+
+async def _decide(tip_id: str, approve: bool) -> Tip:
+    doc = await db.tips.find_one({"id": tip_id})
+    if not doc:
+        raise HTTPException(404, "Tip tidak ditemukan")
+    if doc["status"] not in ("pending", "waiting"):
+        raise HTTPException(400, "Tip sudah diproses")
+    upd = {"status": "approved", "approved_at": iso(now())} if approve else {"status": "rejected"}
+    await db.tips.update_one({"id": tip_id}, {"$set": upd})
+    return Tip.from_mongo({**doc, **upd})
+
+
+@api.post("/admin/tips/{tip_id}/approve", response_model=Tip)
+async def approve(tip_id: str, _=Depends(require_admin)):
+    return await _decide(tip_id, True)
+
+
+@api.post("/admin/tips/{tip_id}/reject", response_model=Tip)
+async def reject(tip_id: str, _=Depends(require_admin)):
+    return await _decide(tip_id, False)
+
+
+@api.get("/admin/stats")
+async def stats(_=Depends(require_admin)):
+    s = await get_settings()
+    pending = await db.tips.count_documents({"status": "pending", "is_test": False})
+    start = now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=7)
+    res = await db.tips.aggregate([
+        {"$match": {"status": "approved", "is_test": False, "approved_at": {"$gte": iso(start)}}},
+        {"$group": {"_id": None, "sum": {"$sum": "$amount"}, "n": {"$sum": 1}}},
+    ]).to_list(1)
+    return {"pending": pending, "today_total": res[0]["sum"] if res else 0, "today_count": res[0]["n"] if res else 0,
+            "goal_current": await goal_progress(s), "goal_target": s.goal.target}
+
+
+@api.post("/admin/overlay/test", response_model=Tip)
+async def test_alert(_=Depends(require_admin)):
+    s = await get_settings()
+    amt = max(s.alert.min_amount, 25000)
+    tip = Tip(name="Penonton Setia", amount=amt, total=amt, message="Ini contoh tip alert. Semangat live-nya!",
+              status="approved", is_test=True, approved_at=iso(now()))
+    await db.tips.insert_one(tip.to_mongo())
+    return tip
+
+
+@api.post("/admin/goal/reset", response_model=Settings)
+async def reset_goal(_=Depends(require_admin)):
+    return await save_settings({"goal_started_at": iso(now())})
+
+
+@api.get("/qr")
+async def qr_png(data: str = Query(..., max_length=1000), scale: int = Query(10, ge=2, le=20)):
+    buf = io.BytesIO()
+    segno.make(data, error="m").save(buf, kind="png", scale=scale, border=2)
+    return Response(buf.getvalue(), media_type="image/png")
+
+
+# ---------------- Public ----------------
+@api.get("/public/profile")
+async def public_profile():
+    s = await get_settings()
+    return {"creator_name": s.creator_name, "greeting": s.greeting, "min_amount": s.min_amount,
+            "presets": s.presets, "qris_ready": bool(s.qris_payload), "merchant": s.qris_merchant}
+
+
+@api.post("/public/tips")
+async def create_tip(body: TipCreate):
+    s = await get_settings()
+    if not s.qris_payload:
+        raise HTTPException(400, "Creator belum mengatur QRIS")
+    if body.amount < s.min_amount:
+        raise HTTPException(400, f"Minimal tip Rp {s.min_amount:,}".replace(",", "."))
+    code = random.randint(1, 299)
+    tip = Tip(name=body.name.strip(), amount=body.amount, unique_code=code, total=body.amount + code,
+              message=body.message.strip())
+    await db.tips.insert_one(tip.to_mongo())
+    payload = qris.to_dynamic(s.qris_payload, tip.total)
+    expires = datetime.fromisoformat(tip.created_at) + timedelta(minutes=PAY_WINDOW_MIN)
+    return {"tip": tip.model_dump(), "qr": qr_data_uri(payload), "merchant": s.qris_merchant,
+            "expires_at": iso(expires)}
+
+
+@api.post("/public/tips/{tip_id}/paid")
+async def claim_paid(tip_id: str):
+    doc = await db.tips.find_one({"id": tip_id})
+    if not doc:
+        raise HTTPException(404, "Tip tidak ditemukan")
+    if doc["status"] == "waiting" and now() - datetime.fromisoformat(doc["created_at"]) > timedelta(minutes=PAY_WINDOW_MIN + 2):
+        raise HTTPException(400, "QRIS sudah kedaluwarsa, silakan buat tip baru")
+    res = await db.tips.update_one({"id": tip_id, "status": "waiting"},
+                                   {"$set": {"status": "pending", "claimed_at": iso(now())}})
+    doc = await db.tips.find_one({"id": tip_id})
+    return {"status": doc["status"], "updated": res.modified_count == 1}
+
+
+@api.get("/public/tips/{tip_id}")
+async def tip_status(tip_id: str):
+    doc = await db.tips.find_one({"id": tip_id}, {"_id": 0, "status": 1})
+    if not doc:
+        raise HTTPException(404, "Tip tidak ditemukan")
+    return {"status": doc["status"]}
+
+
+# ---------------- Overlay data ----------------
+@api.get("/overlay/data/alerts")
+async def overlay_alerts(key: str, after: str):
+    s = await check_overlay_key(key)
+    docs = await db.tips.find({"status": "approved", "approved_at": {"$gt": after},
+                               "$or": [{"amount": {"$gte": s.alert.min_amount}}, {"is_test": True}]}
+                              ).sort("approved_at", 1).limit(20).to_list(20)
+    tips = [Tip.from_mongo(d) for d in docs]
+    return {"config": s.alert.model_dump(), "server_time": iso(now()),
+            "alerts": [{"id": t.id, "name": t.name, "amount": t.amount, "message": t.message,
+                        "approved_at": t.approved_at} for t in tips]}
+
+
+@api.get("/overlay/data/goal")
+async def overlay_goal(key: str):
+    s = await check_overlay_key(key)
+    return {"config": s.goal.model_dump(), "current": await goal_progress(s)}
+
+
+# ---------------- HTML pages ----------------
+@api.get("/tip", response_class=HTMLResponse)
+async def tip_page():
+    return HTMLResponse(pages.TIP_PAGE)
+
+
+@api.get("/overlay/alert", response_class=HTMLResponse)
+async def overlay_alert_page(key: str):
+    await check_overlay_key(key)
+    return HTMLResponse(pages.ALERT_PAGE)
+
+
+@api.get("/overlay/goal", response_class=HTMLResponse)
+async def overlay_goal_page(key: str):
+    await check_overlay_key(key)
+    return HTMLResponse(pages.GOAL_PAGE)
+
+
+app.include_router(api)
+app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+    if not await db.admin.find_one({"_id": "admin"}):
+        await db.admin.insert_one({"_id": "admin", "pin_hash": hash_pin("123456")})
+    await get_settings()
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
