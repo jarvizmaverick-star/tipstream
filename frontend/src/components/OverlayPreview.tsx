@@ -1,8 +1,10 @@
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { useEffect } from "react";
 import { Text, View } from "react-native";
-import Animated, { FadeIn, SlideInDown, ZoomIn } from "react-native-reanimated";
+import Animated, { cancelAnimation, FadeIn, FadeOut, SlideInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
 
-import type { AlertConfig, GoalConfig } from "@/src/api";
+import type { AlertConfig, GoalConfig, QrConfig } from "@/src/api";
 import { rp } from "@/src/api";
 import { fonts, makeStyles } from "@/src/theme";
 
@@ -28,8 +30,9 @@ export function AlertPreview({ cfg, tick }: { cfg: AlertConfig; tick: number }) 
   );
 }
 
-export function GoalPreview({ cfg, current }: { cfg: GoalConfig; current: number }) {
+export function GoalPreview({ cfg, current, celebrateTick = 0 }: { cfg: GoalConfig; current: number; celebrateTick?: number }) {
   const styles = useStyles();
+  const ms = cfg.milestones.filter((m) => m.amount > 0 && m.amount < cfg.target);
   const pct = cfg.target ? Math.min(100, (current / cfg.target) * 100) : 0;
   const txt = safe(cfg.text_color, "#FFFFFF");
   return (
@@ -39,12 +42,57 @@ export function GoalPreview({ cfg, current }: { cfg: GoalConfig; current: number
         <Text style={[styles.gt, { color: txt }]} numberOfLines={1}>{cfg.title}</Text>
         {cfg.show_percent ? <Text style={[styles.gp, { color: txt }]}>{Math.floor(pct)}%</Text> : null}
       </View>
-      <View style={styles.track}>
-        <LinearGradient colors={[safe(cfg.bar_from, "#FFFFFF"), safe(cfg.bar_to, "#888888")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          style={[styles.bar, { width: `${Math.max(pct, 2)}%` }]} />
+      <View style={styles.trackWrap}>
+        <View style={styles.track}>
+          <LinearGradient colors={[safe(cfg.bar_from, "#FFFFFF"), safe(cfg.bar_to, "#888888")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+            style={[styles.bar, { width: `${Math.max(pct, 2)}%` }]} />
+        </View>
+        {ms.map((m, i) => (
+          <View key={i} testID={`goal-preview-marker-${i}`}
+            style={[styles.mk, { left: `${(m.amount / cfg.target) * 100}%` }, current >= m.amount && { backgroundColor: txt }]} />
+        ))}
       </View>
+      {ms.length > 0 && (
+        <View style={styles.labels}>
+          {ms.filter((m, i) => i === 0 || (m.amount - ms[i - 1].amount) / cfg.target >= 0.15).map((m, i) => (
+            <Text key={i} numberOfLines={1} style={[styles.lb, { color: txt, left: `${Math.min(80, Math.max(0, (m.amount / cfg.target) * 100 - 10))}%`, opacity: current >= m.amount ? 1 : 0.5 }]}>
+              {m.label || rp(m.amount)}
+            </Text>
+          ))}
+        </View>
+      )}
       <Text style={[styles.gn, { color: txt }]}>{rp(current)} / {rp(cfg.target)}</Text>
+      {celebrateTick > 0 && (
+        <Animated.View key={celebrateTick} entering={ZoomIn.springify().damping(12)} exiting={FadeOut} style={styles.banner} testID="goal-preview-celebration">
+          <Text style={styles.bannerK}>MILESTONE TERCAPAI</Text>
+          <Text style={styles.bannerT}>{ms[0]?.label || "Tes perayaan"}</Text>
+        </Animated.View>
+      )}
     </LinearGradient>
+  );
+}
+
+export function QrPreview({ cfg, qrUri }: { cfg: QrConfig; qrUri: string }) {
+  const styles = useStyles();
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (cfg.float_anim) y.set(withRepeat(withSequence(withTiming(-4, { duration: 2000 }), withTiming(0, { duration: 2000 })), -1));
+    else { cancelAnimation(y); y.set(withTiming(0, { duration: 200 })); }
+  }, [cfg.float_anim, y]);
+  const floatStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const txt = safe(cfg.text_color, "#FFFFFF");
+  const size = Math.round(Math.min(110, Math.max(48, cfg.size * 0.2)));
+  const link = qrUri ? "…/api/tip" : "";
+  return (
+    <Animated.View style={floatStyle}>
+    <LinearGradient testID="qr-preview" colors={[safe(cfg.bg_from, "#000000"), safe(cfg.bg_to, "#2A2A2A")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      style={[styles.qrBox, { borderRadius: Math.min(cfg.radius, 40) * 0.6 }]}>
+      <Text style={[styles.qrT, { color: txt }]} numberOfLines={1}>{cfg.title}</Text>
+      <Image source={{ uri: qrUri }} style={{ width: size, height: size, borderRadius: 8 }} contentFit="contain" />
+      {cfg.subtitle ? <Text style={[styles.qrS, { color: txt }]} numberOfLines={1}>{cfg.subtitle}</Text> : null}
+      {cfg.show_link ? <Text style={[styles.qrS, { color: txt, opacity: 0.55 }]} numberOfLines={1} testID="qr-preview-link">{link}</Text> : null}
+    </LinearGradient>
+    </Animated.View>
   );
 }
 
@@ -57,7 +105,17 @@ const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   gt: { fontFamily: fonts.display, fontSize: 15, fontWeight: "800", flex: 1 },
   gp: { fontFamily: fonts.display, fontSize: 13, fontWeight: "600" },
-  track: { height: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.12)", marginVertical: 8, overflow: "hidden" },
+  trackWrap: { marginVertical: 8, justifyContent: "center" },
+  track: { height: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" },
+  mk: { position: "absolute", width: 2, height: 16, borderRadius: 2, marginLeft: -1, backgroundColor: "rgba(255,255,255,0.35)" },
+  labels: { height: 14, marginBottom: 4 },
+  lb: { position: "absolute", width: "20%", textAlign: "center", fontFamily: fonts.text, fontSize: 8, fontWeight: "600" },
+  banner: { position: "absolute", alignSelf: "center", top: 6, backgroundColor: c.surfaceInverse, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, alignItems: "center" },
+  bannerK: { color: c.onSurfaceInverse, fontFamily: fonts.text, fontSize: 7, letterSpacing: 1.2, opacity: 0.6 },
+  bannerT: { color: c.onSurfaceInverse, fontFamily: fonts.display, fontSize: 12, fontWeight: "800" },
+  qrBox: { alignItems: "center", padding: 10, borderWidth: 1, borderColor: c.borderStrong, gap: 6 },
+  qrT: { fontFamily: fonts.display, fontSize: 13, fontWeight: "800", maxWidth: 160 },
+  qrS: { fontFamily: fonts.text, fontSize: 9, opacity: 0.75, maxWidth: 160 },
   bar: { height: "100%", borderRadius: 999 },
   gn: { fontFamily: fonts.text, fontSize: 11, opacity: 0.85 },
 }));

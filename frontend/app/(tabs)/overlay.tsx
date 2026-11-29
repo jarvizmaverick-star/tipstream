@@ -7,8 +7,8 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-nati
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, overlayUrl, type AlertConfig, type GoalConfig, type Settings, type Stats } from "@/src/api";
-import { AlertPreview, GoalPreview } from "@/src/components/OverlayPreview";
+import { api, BASE, overlayUrl, tipLink, type AlertConfig, type GoalConfig, type Milestone, type QrConfig, type Settings, type Stats } from "@/src/api";
+import { AlertPreview, GoalPreview, QrPreview } from "@/src/components/OverlayPreview";
 import { Button, Card, Chip, Field, PressableScale, SectionLabel, Toggle, useToast } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { feedback } from "@/src/sound";
@@ -24,9 +24,11 @@ export default function OverlayEditor() {
   const bottomChrome = usesNativeTabs ? insets.bottom : 0;
   const toast = useToast();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"alert" | "goal">("alert");
+  const [tab, setTab] = useState<"alert" | "goal" | "qr">("alert");
   const [alert, setAlert] = useState<AlertConfig | null>(null);
   const [goal, setGoal] = useState<GoalConfig | null>(null);
+  const [qr, setQr] = useState<QrConfig | null>(null);
+  const [celebrateTick, setCelebrateTick] = useState(0);
   const [tick, setTick] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -34,22 +36,34 @@ export default function OverlayEditor() {
   const stats = useQuery({ queryKey: ["stats"], queryFn: () => api<Stats>("/admin/stats"), refetchInterval: 5000 });
 
   useEffect(() => {
-    if (settings.data && !alert) { setAlert(settings.data.alert); setGoal(settings.data.goal); }
+    if (settings.data && !alert) { setAlert(settings.data.alert); setGoal(settings.data.goal); setQr(settings.data.qr); }
   }, [settings.data, alert]);
 
-  if (!alert || !goal || !settings.data) {
+  if (!alert || !goal || !qr || !settings.data) {
     return <View style={[styles.root, styles.center]}><ActivityIndicator color={colors.onSurface} /></View>;
   }
 
   const setA = (p: Partial<AlertConfig>) => setAlert({ ...alert, ...p });
   const setG = (p: Partial<GoalConfig>) => setGoal({ ...goal, ...p });
+  const setQ = (p: Partial<QrConfig>) => setQr({ ...qr, ...p });
+  const setM = (i: number, p: Partial<Milestone>) => setG({ milestones: goal.milestones.map((m, j) => (j === i ? { ...m, ...p } : m)) });
+  const addM = () => {
+    const used = new Set(goal.milestones.map((m) => m.amount));
+    const step = Math.max(1000, Math.round(goal.target / 10 / 1000) * 1000);
+    let amt = step;
+    while (used.has(amt) && amt < goal.target) amt += step;
+    if (amt >= goal.target) { toast("Tidak ada nominal kosong di bawah target", "err"); return; }
+    setG({ milestones: [...goal.milestones, { amount: amt, label: "" }] });
+  };
+  const qrUri = `${BASE}/api/qr?scale=8&data=${encodeURIComponent(tipLink())}&dark=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_dark) ? qr.qr_dark : "#000000")}&light=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_light) ? qr.qr_light : "#FFFFFF")}`;
   const url = overlayUrl(tab, settings.data.overlay_key);
 
   const save = async () => {
     setSaving(true);
     try {
-      const s = await api<Settings>("/admin/settings", { method: "PUT", body: JSON.stringify({ alert, goal }) });
+      const s = await api<Settings>("/admin/settings", { method: "PUT", body: JSON.stringify({ alert, goal, qr }) });
       qc.setQueryData(["settings"], s);
+      setGoal(s.goal);
       feedback("success", "success");
       toast("Overlay tersimpan — langsung aktif di live");
     } catch (e: any) { toast(e.message, "err"); } finally { setSaving(false); }
@@ -57,6 +71,11 @@ export default function OverlayEditor() {
   const copy = async () => { await Clipboard.setStringAsync(url); feedback("success", "success"); toast("URL overlay disalin"); };
   const test = async () => {
     try { await save(); await api("/admin/overlay/test", { method: "POST" }); setTick((t) => t + 1); toast("Tes alert dikirim ke overlay"); }
+    catch (e: any) { toast(e.message, "err"); }
+  };
+  const celebrate = () => { feedback("success", "success"); setCelebrateTick((t) => t + 1); setTimeout(() => setCelebrateTick(0), 2600); };
+  const testCelebrate = async () => {
+    try { await save(); await api("/admin/goal/test-celebration", { method: "POST" }); celebrate(); toast("Tes perayaan dikirim ke overlay"); }
     catch (e: any) { toast(e.message, "err"); }
   };
   const resetGoal = async () => {
@@ -69,16 +88,18 @@ export default function OverlayEditor() {
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Overlay</Text>
         <View style={styles.seg}>
-          {(["alert", "goal"] as const).map((k) => (
+          {(["alert", "goal", "qr"] as const).map((k) => (
             <PressableScale key={k} testID={`overlay-tab-${k}`} onPress={() => setTab(k)} style={[styles.segItem, tab === k && styles.segOn]}>
-              <Text style={[styles.segText, tab === k && styles.segTextOn]}>{k === "alert" ? "Tip Alert" : "Goal"}</Text>
+              <Text style={[styles.segText, tab === k && styles.segTextOn]}>{k === "alert" ? "Tip Alert" : k === "goal" ? "Goal" : "QR Code"}</Text>
             </PressableScale>
           ))}
         </View>
-        <PressableScale testID="overlay-preview-canvas" onPress={() => setTick((t) => t + 1)} style={styles.canvas}>
+        <PressableScale testID="overlay-preview-canvas" onPress={() => (tab === "goal" ? celebrate() : setTick((t) => t + 1))} style={styles.canvas}>
           <Image source={{ uri: BG }} style={styles.canvasBg} contentFit="cover" />
           <View style={styles.liveTag}><Text style={styles.liveTagT}>LIVE PREVIEW</Text></View>
-          {tab === "alert" ? <AlertPreview cfg={alert} tick={tick} /> : <GoalPreview cfg={goal} current={stats.data?.goal_current ?? 0} />}
+          {tab === "alert" ? <AlertPreview cfg={alert} tick={tick} />
+            : tab === "goal" ? <GoalPreview cfg={goal} current={stats.data?.goal_current ?? 0} celebrateTick={celebrateTick} />
+            : <QrPreview cfg={qr} qrUri={qrUri} />}
         </PressableScale>
       </View>
 
@@ -91,11 +112,34 @@ export default function OverlayEditor() {
             <Button label="Salin URL" icon="copy" onPress={copy} style={{ flex: 1 }} testID="overlay-copy-url-button" />
             {tab === "alert"
               ? <Button label="Tes Alert" icon="zap" variant="ghost" onPress={test} style={{ flex: 1 }} testID="overlay-test-alert-button" />
-              : <Button label="Reset" icon="rotate-ccw" variant="ghost" onPress={resetGoal} style={{ flex: 1 }} testID="overlay-reset-goal-button" />}
+              : tab === "goal" ? <Button label="Reset" icon="rotate-ccw" variant="ghost" onPress={resetGoal} style={{ flex: 1 }} testID="overlay-reset-goal-button" />
+              : null}
           </View>
+          {tab === "goal" && <Button label="Tes Perayaan Milestone" icon="award" variant="ghost" onPress={testCelebrate} style={{ marginTop: 8 }} testID="overlay-test-celebration-button" />}
         </Card>
 
-        {tab === "alert" ? (
+        {tab === "qr" ? (
+          <>
+            <SectionLabel>Teks</SectionLabel>
+            <Card>
+              <Field label="Judul" value={qr.title} maxLength={40} onChangeText={(v) => setQ({ title: v })} testID="qr-title-input" />
+              <Field label="Subjudul" value={qr.subtitle} maxLength={60} onChangeText={(v) => setQ({ subtitle: v })} testID="qr-subtitle-input" />
+              <Toggle label="Tampilkan link di bawah QR" value={qr.show_link} onChange={(v) => setQ({ show_link: v })} testID="qr-show-link-toggle" />
+              <Toggle label="Animasi melayang" hint="Gerak naik-turun halus agar menarik perhatian" value={qr.float_anim} onChange={(v) => setQ({ float_anim: v })} testID="qr-float-toggle" />
+            </Card>
+            <SectionLabel>Desain</SectionLabel>
+            <Card>
+              <Stepper label="Ukuran QR" unit="px" value={qr.size} min={100} max={600} step={20} onChange={(v) => setQ({ size: v })} testID="qr-size" />
+              <ColorField label="Gradient awal" value={qr.bg_from} onChange={(v) => setQ({ bg_from: v })} testID="qr-bg-from" />
+              <ColorField label="Gradient akhir" value={qr.bg_to} onChange={(v) => setQ({ bg_to: v })} testID="qr-bg-to" />
+              <ColorField label="Warna teks" value={qr.text_color} onChange={(v) => setQ({ text_color: v })} testID="qr-text-color" />
+              <ColorField label="Warna kotak QR" value={qr.qr_dark} onChange={(v) => setQ({ qr_dark: v })} testID="qr-dark-color" />
+              <ColorField label="Latar QR" value={qr.qr_light} onChange={(v) => setQ({ qr_light: v })} testID="qr-light-color" />
+              <Stepper label="Sudut" unit="px" value={qr.radius} min={0} max={48} step={4} onChange={(v) => setQ({ radius: v })} testID="qr-radius" />
+              <Text style={styles.hint}>Tips: pakai kotak QR gelap di atas latar terang agar mudah di-scan.</Text>
+            </Card>
+          </>
+        ) : tab === "alert" ? (
           <>
             <SectionLabel>Teks & Nominal</SectionLabel>
             <Card>
@@ -127,6 +171,25 @@ export default function OverlayEditor() {
               <Field label="Judul goal" value={goal.title} onChangeText={(v) => setG({ title: v })} testID="goal-title-input" />
               <Field label="Target (Rp)" keyboardType="number-pad" value={String(goal.target)} onChangeText={(v) => setG({ target: +v.replace(/\D/g, "") || 0 })} testID="goal-target-input" />
               <Toggle label="Tampilkan persentase" value={goal.show_percent} onChange={(v) => setG({ show_percent: v })} testID="goal-percent-toggle" />
+            </Card>
+            <SectionLabel>Milestone</SectionLabel>
+            <Card>
+              {goal.milestones.map((m, i) => (
+                <View key={i} style={styles.msRow} testID={`milestone-row-${i}`}>
+                  <View style={styles.msNum}><Text style={styles.msNumT}>{i + 1}</Text></View>
+                  <TextInput value={m.amount ? String(m.amount) : ""} onChangeText={(v) => setM(i, { amount: +v.replace(/\D/g, "") || 0 })}
+                    keyboardType="number-pad" placeholder="Nominal" placeholderTextColor={colors.muted} style={[styles.msInput, { flex: 0.9 }]} testID={`milestone-amount-${i}`} />
+                  <TextInput value={m.label} onChangeText={(v) => setM(i, { label: v })} maxLength={40}
+                    placeholder="Label (mis. Challenge)" placeholderTextColor={colors.muted} style={[styles.msInput, { flex: 1.3 }]} testID={`milestone-label-${i}`} />
+                  <PressableScale testID={`milestone-remove-${i}`} onPress={() => setG({ milestones: goal.milestones.filter((_, j) => j !== i) })} style={styles.msDel}>
+                    <Feather name="trash-2" size={16} color={colors.muted} />
+                  </PressableScale>
+                </View>
+              ))}
+              {goal.milestones.some((m) => m.amount >= goal.target) && <Text style={styles.warn}>Milestone di atas target akan diabaikan saat disimpan.</Text>}
+              {goal.milestones.length < 8 && <Button label="Tambah Milestone" icon="plus" variant="ghost" onPress={addM} testID="milestone-add-button" />}
+              <Toggle label="Perayaan otomatis" hint="Confetti + banner saat milestone/goal tercapai" value={goal.celebrate} onChange={(v) => setG({ celebrate: v })} testID="goal-celebrate-toggle" />
+              <Toggle label="Suara perayaan" value={goal.sound} onChange={(v) => setG({ sound: v })} testID="goal-sound-toggle" />
             </Card>
             <SectionLabel>Desain</SectionLabel>
             <Card>
@@ -193,7 +256,7 @@ const useStyles = makeStyles((c) => ({
   segOn: { backgroundColor: c.brandPrimary },
   segText: { color: c.muted, fontFamily: fonts.display, fontSize: 14, fontWeight: "700" },
   segTextOn: { color: c.onBrandPrimary },
-  canvas: { marginTop: 12, aspectRatio: 16 / 9, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.border },
+  canvas: { marginTop: 12, aspectRatio: 2, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.border },
   canvasBg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.55 },
   liveTag: { position: "absolute", top: 8, left: 8, backgroundColor: c.scrim, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   liveTagT: { color: c.onSurface, fontFamily: fonts.text, fontSize: 9, letterSpacing: 1.4 },
@@ -210,8 +273,14 @@ const useStyles = makeStyles((c) => ({
   hexWrap: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.surface, borderRadius: 999, borderWidth: 1, borderColor: c.border, paddingLeft: 6, paddingRight: 12, height: 36 },
   swatchBig: { width: 24, height: 24, borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong },
   hex: { color: c.onSurface, fontFamily: fonts.text, fontSize: 13, width: 72, paddingVertical: 0 },
-  swatch: { width: 32, height: 32, borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong },
+  swatch: { width: 44, height: 44, borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong },
   swatchOn: { borderWidth: 2.5, borderColor: c.muted },
+  msRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  msNum: { width: 28, height: 28, borderRadius: 999, backgroundColor: c.surfaceTertiary, alignItems: "center", justifyContent: "center" },
+  msNumT: { color: c.onSurface, fontFamily: fonts.display, fontSize: 13, fontWeight: "700" },
+  msInput: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: 12, color: c.onSurface, fontFamily: fonts.text, fontSize: 14, paddingHorizontal: 12, height: 44, minWidth: 0 },
+  msDel: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  warn: { color: c.warning, fontFamily: fonts.text, fontSize: 12, marginBottom: 12 },
   stepRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   stepLabel: { color: c.onSurface, fontFamily: fonts.text, fontSize: 15, fontWeight: "600", flex: 1 },
   stepBtn: { width: 44, height: 44, borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong, alignItems: "center", justifyContent: "center" },

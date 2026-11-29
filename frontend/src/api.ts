@@ -47,14 +47,22 @@ export type AlertConfig = {
 export type GoalConfig = {
   title: string; target: number; bg_from: string; bg_to: string; bar_from: string; bar_to: string;
   text_color: string; show_percent: boolean; radius: number;
+  milestones: Milestone[]; celebrate: boolean; sound: boolean;
+};
+
+export type Milestone = { amount: number; label: string };
+
+export type QrConfig = {
+  title: string; subtitle: string; bg_from: string; bg_to: string; text_color: string; qr_dark: string; qr_light: string;
+  size: number; radius: number; show_link: boolean; float_anim: boolean;
 };
 
 export type Settings = {
   creator_name: string; greeting: string; min_amount: number; presets: number[]; qris_payload: string;
-  qris_merchant: string; overlay_key: string; goal_started_at: string; alert: AlertConfig; goal: GoalConfig;
+  qris_merchant: string; overlay_key: string; goal_started_at: string; alert: AlertConfig; goal: GoalConfig; qr: QrConfig;
 };
 
 export type Stats = { pending: number; today_total: number; today_count: number; goal_current: number; goal_target: number };
 
 export const tipLink = () => `${BASE}/api/tip`;
-export const overlayUrl = (kind: "alert" | "goal", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;
+export const overlayUrl = (kind: "alert" | "goal" | "qr", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;

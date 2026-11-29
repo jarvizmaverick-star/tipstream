@@ -103,6 +103,33 @@ class GoalConfig(BaseModel):
     text_color: Hex = "#FFFFFF"
     show_percent: bool = True
     radius: int = 20
+    milestones: list["Milestone"] = Field(default_factory=lambda: [
+        Milestone(amount=100000, label="Minum kopi"), Milestone(amount=250000, label="Challenge pedas"),
+        Milestone(amount=400000, label="Main 1 jam lagi")])
+    celebrate: bool = True
+    sound: bool = True
+
+
+class Milestone(BaseModel):
+    amount: int = Field(ge=1)
+    label: str = Field("", max_length=40)
+
+
+class QrConfig(BaseModel):
+    title: str = Field("Scan untuk Tip", max_length=40)
+    subtitle: str = Field("QRIS · semua e-wallet", max_length=60)
+    bg_from: Hex = "#0A0A0A"
+    bg_to: Hex = "#2A2A2A"
+    text_color: Hex = "#FFFFFF"
+    qr_dark: Hex = "#000000"
+    qr_light: Hex = "#FFFFFF"
+    size: int = Field(220, ge=100, le=600)
+    radius: int = 24
+    show_link: bool = False
+    float_anim: bool = True
+
+
+GoalConfig.model_rebuild()
 
 
 class Settings(BaseModel):
@@ -114,8 +141,10 @@ class Settings(BaseModel):
     qris_merchant: str = ""
     overlay_key: str = Field(default_factory=lambda: secrets.token_urlsafe(12))
     goal_started_at: str = Field(default_factory=lambda: iso(now()))
+    goal_test_at: str = ""
     alert: AlertConfig = Field(default_factory=AlertConfig)
     goal: GoalConfig = Field(default_factory=GoalConfig)
+    qr: QrConfig = Field(default_factory=QrConfig)
 
 
 class SettingsUpdate(BaseModel):
@@ -125,6 +154,7 @@ class SettingsUpdate(BaseModel):
     presets: Optional[list[int]] = None
     alert: Optional[AlertConfig] = None
     goal: Optional[GoalConfig] = None
+    qr: Optional[QrConfig] = None
 
 
 class Tip(BaseModel):
@@ -272,6 +302,9 @@ async def update_settings(body: SettingsUpdate, _=Depends(require_admin)):
     fields = body.model_dump(exclude_none=True)
     if "presets" in fields:
         fields["presets"] = sorted({p for p in fields["presets"] if 1000 <= p <= 100_000_000})[:6]
+    if "goal" in fields:
+        ms = {m["amount"]: m for m in fields["goal"]["milestones"] if m["amount"] < fields["goal"]["target"]}
+        fields["goal"]["milestones"] = [ms[k] for k in sorted(ms)][:8]
     return await save_settings(fields)
 
 
@@ -357,10 +390,16 @@ async def reset_goal(_=Depends(require_admin)):
     return await save_settings({"goal_started_at": iso(now())})
 
 
+@api.post("/admin/goal/test-celebration", response_model=Settings)
+async def test_celebration(_=Depends(require_admin)):
+    return await save_settings({"goal_test_at": iso(now())})
+
+
 @api.get("/qr")
-async def qr_png(data: str = Query(..., max_length=1000), scale: int = Query(10, ge=2, le=20)):
+async def qr_png(data: str = Query(..., max_length=1000), scale: int = Query(10, ge=2, le=20),
+                 dark: str = Query("#000000", pattern=HEX), light: str = Query("#FFFFFF", pattern=HEX)):
     buf = io.BytesIO()
-    segno.make(data, error="m").save(buf, kind="png", scale=scale, border=2)
+    segno.make(data, error="m").save(buf, kind="png", scale=scale, border=2, dark=dark, light=light)
     return Response(buf.getvalue(), media_type="image/png")
 
 
@@ -426,7 +465,13 @@ async def overlay_alerts(key: str, after: str):
 @api.get("/overlay/data/goal")
 async def overlay_goal(key: str):
     s = await check_overlay_key(key)
-    return {"config": s.goal.model_dump(), "current": await goal_progress(s)}
+    return {"config": s.goal.model_dump(), "current": await goal_progress(s), "test_at": s.goal_test_at}
+
+
+@api.get("/overlay/data/qr")
+async def overlay_qr(key: str):
+    s = await check_overlay_key(key)
+    return {"config": s.qr.model_dump(), "creator_name": s.creator_name}
 
 
 # ---------------- HTML pages ----------------
@@ -445,6 +490,12 @@ async def overlay_alert_page(key: str):
 async def overlay_goal_page(key: str):
     await check_overlay_key(key)
     return HTMLResponse(pages.GOAL_PAGE)
+
+
+@api.get("/overlay/qr", response_class=HTMLResponse)
+async def overlay_qr_page(key: str):
+    await check_overlay_key(key)
+    return HTMLResponse(pages.QR_PAGE)
 
 
 app.include_router(api)

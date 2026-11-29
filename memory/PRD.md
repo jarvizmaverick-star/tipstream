@@ -30,7 +30,15 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Settings: QR of the tip link, copy and share, QRIS upload with validation, profile and presets, change PIN, rotate overlay key, logout.
 - Public tip page: presets or custom amount, message, dynamic QRIS with a 15-minute countdown, waiting state, then a result screen.
 
+## Implemented (2026-11-29)
+- **QR Overlay** (`/api/overlay/qr?key=`): a permanent QR of the tip page for the live screen.
+  - Customizable title, subtitle, show-link toggle, floating animation, size (100–600px), gradient, QR colors and corner radius.
+  - Shown as a third "QR Code" tab in the Overlay editor, with a live preview.
+- **Goal Milestones**: up to 8 milestones (amount and label), shown as markers and labels on the goal bar.
+  - When a milestone or the goal is reached: confetti, a "MILESTONE TERCAPAI" / "GOAL TERCAPAI" banner, a glow and a chime, all of which can be turned off.
+  - A "Tes Perayaan Milestone" button triggers the celebration on demand.
+
 ## Backlog
-- P1: Top 10 supporter overlay, QR code overlay, milestone markers on the goal.
+- P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.
 - P2: Custom sound upload, media/TTS alerts, rate limiting on public tip creation.

@@ -193,23 +193,62 @@ poll(); setInterval(poll, 2000);
 
 GOAL_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Goal</title>""" + FONTS + r"""
 <style>
-html,body{margin:0;background:transparent;overflow:hidden}
-body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif}
-#g{padding:20px 24px;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.35);opacity:0;animation:fadeIn .45s ease-out forwards}
-@keyframes fadeIn{to{opacity:1}}
+html,body{margin:0;background:transparent;overflow:hidden;height:100%}
+body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
+#g{position:relative;padding:20px 24px 16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.35);animation:fadeIn .45s ease-out}
+@keyframes fadeIn{from{opacity:0}}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .t{font-family:Outfit;font-weight:800;font-size:24px}
 .p{font-family:Outfit;font-weight:600;font-size:20px}
-.track{height:18px;border-radius:99px;background:rgba(255,255,255,.12);margin:14px 0 10px;overflow:hidden}
+.wrap{position:relative;margin:14px 0 6px}
+.track{height:18px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .bar{height:100%;border-radius:99px;width:0;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.mk{position:absolute;top:-4px;width:2px;height:26px;border-radius:2px;transform:translateX(-1px);background:rgba(255,255,255,.35);transition:background .3s}
+.mk.hit{background:currentColor;box-shadow:0 0 10px currentColor}
+.mk i{position:absolute;top:-7px;left:50%;width:10px;height:10px;border-radius:9px;transform:translateX(-50%);background:inherit;border:2px solid rgba(0,0,0,.5)}
+.labels{position:relative;height:18px;margin-bottom:6px}
+.lb{position:absolute;transform:translateX(-50%);font-size:12px;white-space:nowrap;opacity:.55;font-weight:600}
+.lb.hit{opacity:1}
 .n{font-size:16px;opacity:.85}
+#cel{position:fixed;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.banner{font-family:Outfit;font-weight:800;padding:14px 26px;border-radius:999px;background:#fff;color:#000;font-size:22px;box-shadow:0 10px 40px rgba(0,0,0,.4);
+animation:ban 3.2s cubic-bezier(.2,1.3,.4,1) forwards;text-align:center}
+.banner small{display:block;font:600 13px 'Plus Jakarta Sans';letter-spacing:.18em;opacity:.6;margin-bottom:2px}
+@keyframes ban{0%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1)}85%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}
+.cf{position:fixed;top:50%;left:50%;width:8px;height:14px;border-radius:2px;animation:cf 1.6s ease-out forwards}
+@keyframes cf{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+#g.glow{animation:glow 1.4s ease-out}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}100%{box-shadow:0 0 0 30px rgba(255,255,255,0)}}
 </style></head><body><div id="g"><div class="row"><div class="t" id="t"></div><div class="p" id="p"></div></div>
-<div class="track"><div class="bar" id="bar"></div></div><div class="n" id="n"></div></div>
+<div class="wrap"><div class="track"><div class="bar" id="bar"></div></div><div id="mks"></div></div>
+<div class="labels" id="lbs"></div><div class="n" id="n"></div></div><div id="cel"></div>
 <script>""" + COMMON_JS + r"""
 const key = new URLSearchParams(location.search).get('key');
+let prev = null, testAt = null, cfg = null;
+function confetti(){
+  const cols = ['#FFFFFF','#D4D4D4','#8A8A8A','#F2F2F2','#5C5C5C'];
+  for(let i=0;i<70;i++){
+    const e = document.createElement('div'); e.className='cf';
+    const a = Math.random()*Math.PI*2, d = 180 + Math.random()*320;
+    e.style.setProperty('--x', Math.cos(a)*d+'px'); e.style.setProperty('--y', Math.sin(a)*d+'px');
+    e.style.setProperty('--r', (Math.random()*720-360)+'deg'); e.style.background = cols[i%cols.length];
+    e.style.animationDelay = (Math.random()*.15)+'s';
+    document.body.appendChild(e); setTimeout(()=>e.remove(), 1900);
+  }
+}
+const celQ = []; let celBusy = false;
+function celebrate(title, label){ celQ.push([title,label]); runCel(); }
+function runCel(){
+  if(celBusy || !celQ.length) return; celBusy = true;
+  const [title,label] = celQ.shift();
+  if(cfg && cfg.sound){ tone(659,670,.3,.3); tone(880,890,.35,.28,.12); tone(1175,1190,.6,.22,.26); }
+  confetti(); const g = document.getElementById('g'); g.classList.remove('glow'); void g.offsetWidth; g.classList.add('glow');
+  document.getElementById('cel').innerHTML = `<div class="banner"><small>${esc(title)}</small>${esc(label)}</div>`;
+  setTimeout(()=>{ document.getElementById('cel').innerHTML=''; celBusy=false; runCel(); }, 3300);
+}
 async function poll(){
   try{
-    const d = await (await fetch(`/api/overlay/data/goal?key=${encodeURIComponent(key)}`)).json(); const c = d.config;
+    const d = await (await fetch(`/api/overlay/data/goal?key=${encodeURIComponent(key)}`)).json(); const c = d.config; cfg = c;
     const pct = c.target ? Math.min(100, d.current / c.target * 100) : 0;
     const g = document.getElementById('g');
     g.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`; g.style.color = c.text_color; g.style.borderRadius = c.radius + 'px';
@@ -218,7 +257,56 @@ async function poll(){
     const bar = document.getElementById('bar'); bar.style.width = pct + '%';
     bar.style.background = `linear-gradient(90deg, ${c.bar_from}, ${c.bar_to})`;
     document.getElementById('n').textContent = `${rp(d.current)} / ${rp(c.target)}`;
+    const ms = (c.milestones||[]).filter(m => m.amount < c.target);
+    document.getElementById('mks').innerHTML = ms.map(m => { const l = m.amount/c.target*100;
+      return `<div class="mk ${d.current>=m.amount?'hit':''}" style="left:${l}%"><i></i></div>`; }).join('');
+    document.getElementById('lbs').innerHTML = ms.map(m => { const l = Math.min(92, Math.max(8, m.amount/c.target*100));
+      return `<div class="lb ${d.current>=m.amount?'hit':''}" style="left:${l}%">${esc(m.label || rp(m.amount))}</div>`; }).join('');
+    if(c.celebrate && prev !== null){
+      ms.forEach(m => { if(prev < m.amount && d.current >= m.amount) celebrate('MILESTONE TERCAPAI', m.label || rp(m.amount)); });
+      if(prev < c.target && d.current >= c.target) celebrate('GOAL TERCAPAI', c.title);
+    }
+    if(testAt !== null && d.test_at && d.test_at !== testAt) celebrate('MILESTONE TERCAPAI', (ms[0] && ms[0].label) || 'Tes perayaan');
+    prev = d.current; testAt = d.test_at || '';
   }catch(e){}
 }
 poll(); setInterval(poll, 3000);
+</script></body></html>"""
+
+
+QR_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>QR Tip</title>""" + FONTS + r"""
+<style>
+html,body{margin:0;background:transparent;overflow:hidden;height:100%}
+body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
+#q{display:inline-flex;flex-direction:column;align-items:center;padding:18px 18px 16px;border:1px solid rgba(255,255,255,.14);
+box-shadow:0 12px 40px rgba(0,0,0,.35);opacity:0;animation:fadeIn .45s ease-out forwards}
+#q.float{animation:fadeIn .45s ease-out forwards, float 4s ease-in-out .45s infinite}
+@keyframes fadeIn{to{opacity:1}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.t{font-family:Outfit;font-weight:800;font-size:22px;margin-bottom:12px;text-align:center}
+.img{border-radius:14px;overflow:hidden;line-height:0}
+.img img{display:block}
+.s{font-size:13px;opacity:.75;margin-top:10px;text-align:center;letter-spacing:.04em}
+.l{font-size:11px;opacity:.55;margin-top:4px;text-align:center}
+</style></head><body><div id="q"><div class="t" id="t"></div><div class="img"><img id="img" alt="QR"></div>
+<div class="s" id="s"></div><div class="l" id="l"></div></div>
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const link = location.origin + '/api/tip';
+let last = '';
+async function poll(){
+  try{
+    const d = await (await fetch(`/api/overlay/data/qr?key=${encodeURIComponent(key)}`)).json(); const c = d.config;
+    const sig = JSON.stringify(c); if(sig === last) return; last = sig;
+    const q = document.getElementById('q');
+    q.className = c.float_anim ? 'float' : '';
+    q.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`; q.style.color = c.text_color; q.style.borderRadius = c.radius + 'px';
+    document.getElementById('t').textContent = c.title;
+    document.getElementById('s').textContent = c.subtitle;
+    document.getElementById('l').textContent = c.show_link ? link.replace(/^https?:\/\//,'') : '';
+    const img = document.getElementById('img'); img.style.width = img.style.height = c.size + 'px';
+    img.src = `/api/qr?scale=12&data=${encodeURIComponent(link)}&dark=${encodeURIComponent(c.qr_dark)}&light=${encodeURIComponent(c.qr_light)}`;
+  }catch(e){}
+}
+poll(); setInterval(poll, 4000);
 </script></body></html>"""

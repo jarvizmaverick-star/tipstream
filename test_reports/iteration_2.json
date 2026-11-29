@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 2: QR overlay + goal milestones. Backend 16/16 new pytest pass (settings qr/goal fields, milestone sort/dedupe/drop>=target/max 8, hex 422, qr size bounds, /overlay/data/qr 403, /overlay/qr HTML, /api/qr PNG + bad color 422, test-celebration test_at, goal progress after approve) + 15/15 non-mutating iteration-1 regressions pass. Goal overlay page: 3 markers+labels render; approving a real 100000 tip while page was open showed '.banner' MILESTONE TERCAPAI / Minum kopi with 70 confetti pieces, goal box stayed visible (opacity 1), the marker turned 'hit'; test-celebration also triggered the banner. QR overlay page: QR img loads (492px natural) and updated title/subtitle/link/size/colors/float/bg within 5s of a settings PUT. App (390x844 and 375x667): PIN login via pin-key-*, segments alert/goal/qr, milestone edit/add/remove, sound toggle, save persisted (verified via API), test-celebration button showed the preview banner and changed goal_test_at, QR fields/stepper/color input+swatch updated qr-preview img src, save persisted, copy URL toast shows /api/overlay/qr?key=. Regression: inbox approve via tip sheet works, logout -> /lock, /overlay deep link with no token -> /lock. No console errors. Only minor preview/design issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/admin/settings (goal.milestones)", "issue": "Duplicate amounts are deduped silently and the last one wins, and milestones >= target are dropped silently. The UI warns about >= target but not about duplicates."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "QrPreview (src/components/OverlayPreview.tsx:77-84)", "issue": "Preview ignores cfg.show_link and cfg.float_anim, so toggling 'Tampilkan link di bawah QR' or 'Animasi melayang' does not change the preview. The real overlay does show the link.", "testID": "qr-preview", "priority": "low"},
+      {"component": "QrPreview size scale (OverlayPreview.tsx:77 size = cfg.size*0.42)", "issue": "At larger sizes the preview overflows the 16:9 canvas. At 600px the qr-preview box is 313px tall inside a 193px canvas, so the title and subtitle are clipped. The scale is also not proportional to the 1920x1080 overlay (canvas width/1920 is about 0.18), so the preview misrepresents how big the QR looks on stream.", "testID": "qr-preview", "priority": "medium"},
+      {"component": "GoalPreview labels", "issue": "Labels of close milestones overlap in the small preview (e.g. 400000 'Main 1 jam lagi' and 499000 label render as 'Main 1 jamTEST_New'). The real overlay clamps labels to 8-92% but can also overlap when milestones are within ~10% of each other.", "testID": "goal-preview", "priority": "low"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Overlay tab", "issues": [
+        "Header (title + segment + 16:9 preview canvas) is fixed outside the scroll view and takes ~330px of a 667px screen, leaving little room for editing on small phones. Consider letting it collapse or scroll.",
+        "Color palette swatches are 32x32, below the 44pt minimum touch target (overlay.tsx:272).",
+        "milestone-add-button default amount: when the last milestone is near the target it proposes target-1000 every time (e.g. 499000 twice), which creates duplicates that get silently deduped on save."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_overlay_qr_milestones.py", "/app/backend/tests/test_tipstream_api.py", "/app/test_reports/pytest/pytest_iter2.xml"],
+  "action_items": [
+    "Fix the QrPreview scale so it fits the canvas and is proportional to 1920x1080 (e.g. scale by canvasWidth/1920 or clamp to the canvas height).",
+    "Make QrPreview render the show_link line and reflect float_anim.",
+    "Optional: warn about duplicate milestone amounts in the editor, and make addM pick a unique amount.",
+    "Optional: avoid milestone label overlap in the overlay and preview (hide or stagger labels that are too close).",
+    "Optional: add cleanup to test_tipstream_api.py; it leaves TEST_viewer tips and is_test alerts in the DB (I removed the ones my run created, by id)."
+  ],
+  "critical_code_review_comments": [
+    "server.py update_settings: the milestone dict comprehension keeps the last duplicate. That works, but sorting happens after the [:8] cap is computed on the sorted list, so it is correct.",
+    "GoalPreview uses key={m.amount} for markers. Duplicate amounts while editing cause React duplicate-key warnings; use the index or amount+index.",
+    "Milestone rows use key={i}. That is acceptable for controlled inputs, but remove/insert can shift focus.",
+    "Saving from 'Tes Alert' or 'Tes Perayaan' also saves all unsaved edits (alert+goal+qr) implicitly. This may surprise users, so consider a toast hint."
+  ],
+  "updated_files": ["/app/backend/tests/test_overlay_qr_milestones.py"],
+  "success_rate": {"backend": "100%", "frontend": "95% (all flows work; minor preview issues)"},
+  "seed_data_creation": "None persisted. TEST_ tips created during testing were deleted by id. Goal/QR settings were restored to the defaults (milestones 100000/250000/400000, target 500000, QR defaults). goal_test_at was updated by the test-celebration tests (expected).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "PIN 123456. Overlay key K1y0LhQ-GQu4E_PL (at test time). Another concurrent client (IP 10.208.129.66) rejected one of my TEST pending tips mid-test. Treat this as concurrency (main agent or the user), not an app bug, but expect shared-state interference. pytest.ini uses xdist (-n); use '-n 0' to run serially. Do not run test_tipstream_api.py upload_sample/change_pin/goal_reset tests unless necessary, because they mutate the user's QRIS, PIN and goal start.",
+  "rca_of_issue": "QR preview overflow: OverlayPreview.tsx QrPreview size = cfg.size*0.42 with no clamp to the canvas height (~193px at 375 width)."
+}
