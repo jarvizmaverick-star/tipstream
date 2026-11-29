@@ -2,7 +2,6 @@ import asyncio
 import io
 import os
 import logging
-import random
 import re
 import secrets
 import time
@@ -22,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
-from pymongo import ASCENDING, DESCENDING, IndexModel
+from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
@@ -501,6 +500,16 @@ def censor(words: list[str], text: str) -> str:
     return text
 
 
+UNIQUE_CODE_MAX = 50
+
+
+async def next_unique_code() -> int:
+    """Sequential unique code 1..50 following tip order, then wraps back to 1 (atomic)."""
+    doc = await db.counters.find_one_and_update(
+        {"_id": "unique_code"}, {"$inc": {"seq": 1}}, upsert=True, return_document=ReturnDocument.AFTER)
+    return (doc["seq"] - 1) % UNIQUE_CODE_MAX + 1
+
+
 @api.post("/public/tips")
 async def create_tip(body: TipCreate):
     s = await get_settings()
@@ -508,7 +517,7 @@ async def create_tip(body: TipCreate):
         raise HTTPException(400, "Creator belum mengatur QRIS")
     if body.amount < s.min_amount:
         raise HTTPException(400, f"Minimal tip Rp {s.min_amount:,}".replace(",", "."))
-    code = random.randint(1, 299)
+    code = await next_unique_code()
     tip = Tip(name=censor(s.message.blocked_words, " ".join(body.name.split())), amount=body.amount, unique_code=code, total=body.amount + code,
               message=clean_message(s, body.amount, body.message))
     await db.tips.insert_one(tip.to_mongo())

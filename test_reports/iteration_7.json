@@ -1,0 +1,24 @@
+{
+  "summary": "Backend-only test of the sequential unique code feature (1..50, then back to 1). 8/8 pytest pass: each new tip gets previous+1 and total = amount + unique_code; 52 tips in a row wrapped correctly from 50 to 1; 20 parallel requests got 20 different consecutive codes and the counter went up by exactly 20; db.counters {_id:'unique_code'} kept its value through `supervisorctl restart backend` and the next code was last+1; the dynamic QRIS has tag 54 == total, tag 01 == '12' and a valid CRC, and decoding the returned QR PNG gives back the same payload; claim paid -> admin approve (signed JWT) still works and keeps the code/total; tips below the minimum (400) and admin overlay test alerts do not use up a code.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/public/tips", "issue": "Comes with the requirement: with only 50 codes, two tips with the same amount made 50 tips apart, both still waiting/pending, get the same total. This only happens under heavy traffic within the payment window, but manual approval can't tell them apart by total."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter7_unique_code_sequence.py", "/app/test_reports/pytest/pytest_iter7.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "next_unique_code uses find_one_and_update $inc with upsert and ReturnDocument.AFTER: atomic and correct. (seq-1)%50+1 maps seq 1..50 -> 1..50 and 51 -> 1.",
+    "The counter is incremented before the tip is inserted, so if the insert fails after the increment, that code is skipped. Harmless.",
+    "Two old TEST_viewer tips from earlier iterations (unique_code 226/187, ids bd709969..., dda283a1...) are still in db.tips. They were not created in this run and were left alone."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter7_unique_code_sequence.py"],
+  "success_rate": {"backend": "100%", "frontend": "not tested (backend only)"},
+  "seed_data_creation": "None. About 81 TEST_ tips and 1 overlay test tip were created and deleted by id. The counter doc db.counters {_id:'unique_code'} was created by this run and left at seq=81 (next code = 32).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin PIN was changed by the user; sign admin JWT with JWT_SECRET from backend/.env. The counter doc is in db.counters; tests compare against seq directly. Run with EXPO_PUBLIC_BACKEND_URL exported. The restart test runs `sudo supervisorctl restart backend`.",
+  "rca_of_issue": ""
+}

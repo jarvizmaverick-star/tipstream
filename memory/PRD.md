@@ -59,6 +59,10 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - **New Riwayat (history) tab:** transactions grouped by month (Jakarta time) in month columns, with total, count, average, top supporter, and Berhasil/Ditolak filters.
 - The tip page runs on the server on its own, so tips arrive even when the creator is offline or the app is closed. It needs Publish for 24/7 availability.
 
+## Implemented (2026-11-29, unique code)
+- The unique code now follows the order of tips: 1, 2, … 50, then starts again at 1.
+- It uses an atomic Mongo counter (`counters.unique_code`), so codes don't clash when many tips come in at once, and the sequence continues after a restart.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.
