@@ -31,7 +31,7 @@ export function TipSheet({ tip, onClose, onDecide, busy }: {
           <View style={styles.box}>
             <Row label="Pengirim" value={tip.name} />
             <Row label="Waktu klaim" value={new Date(tip.claimed_at || tip.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} />
-            <Row label="Status" value={tip.status} />
+            <Row label="Status" value={STATUS[tip.status]} />
             {tip.message ? <Text style={styles.msg}>“{tip.message}”</Text> : null}
           </View>
           {tip.status === "pending" || tip.status === "waiting" ? (
@@ -47,6 +47,8 @@ export function TipSheet({ tip, onClose, onDecide, busy }: {
     </Modal>
   );
 }
+
+const STATUS = { waiting: "Belum bayar", pending: "Menunggu verifikasi", approved: "Berhasil", rejected: "Ditolak" } as const;
 
 function Row({ label, value }: { label: string; value: string }) {
   const styles = useStyles();

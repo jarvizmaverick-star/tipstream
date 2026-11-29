@@ -138,7 +138,7 @@ export default function SettingsScreen() {
             <Image source={{ uri: `${BASE}/api/qr?data=${encodeURIComponent(link)}&scale=10` }} style={styles.qr} contentFit="contain" testID="tip-link-qr" />
           </View>
           <Text style={styles.link} numberOfLines={2} testID="tip-link-text">{link}</Text>
-          <Text style={styles.hint}>Tampilkan QR ini di live atau bagikan link ke audiens.</Text>
+          <Text style={styles.hint}>Tampilkan QR ini di live atau bagikan link ke audiens. Halaman tip berdiri sendiri: audiens tetap bisa kirim tip walau kamu tidak sedang live atau aplikasi ditutup. Tip masuk ke Kotak Verifikasi dan bisa kamu cek nanti.</Text>
           <View style={styles.row}>
             <Button label="Salin Link" icon="copy" onPress={async () => { await Clipboard.setStringAsync(link); feedback("success", "success"); toast("Link tipping disalin"); }} style={{ flex: 1 }} testID="copy-tip-link-button" />
             <Button label="Bagikan" icon="share-2" variant="ghost" onPress={() => Share.share({ message: `Kirim tip untuk ${s.creator_name}: ${link}` })} style={{ flex: 1 }} testID="share-tip-link-button" />

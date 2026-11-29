@@ -93,6 +93,8 @@ class AlertConfig(BaseModel):
     accent_color: Hex = "#FFFFFF"
     radius: int = 24
     animation: Literal["pop", "slide", "fade"] = "pop"
+    align_h: Literal["left", "center", "right"] = "center"
+    align_v: Literal["top", "center", "bottom"] = "center"
 
 
 class GoalConfig(BaseModel):
@@ -110,6 +112,8 @@ class GoalConfig(BaseModel):
         Milestone(amount=400000, label="Main 1 jam lagi")])
     celebrate: bool = True
     sound: bool = True
+    align_h: Literal["left", "center", "right"] = "center"
+    align_v: Literal["top", "center", "bottom"] = "top"
 
 
 class Milestone(BaseModel):
@@ -129,6 +133,8 @@ class QrConfig(BaseModel):
     radius: int = 24
     show_link: bool = False
     float_anim: bool = True
+    align_h: Literal["left", "center", "right"] = "right"
+    align_v: Literal["top", "center", "bottom"] = "bottom"
 
 
 GoalConfig.model_rebuild()
@@ -392,6 +398,46 @@ async def stats(_=Depends(require_admin)):
     ]).to_list(1)
     return {"pending": pending, "today_total": res[0]["sum"] if res else 0, "today_count": res[0]["n"] if res else 0,
             "goal_current": await goal_progress(s), "goal_target": s.goal.target}
+
+
+def _month_expr():
+    return {"$dateToString": {"format": "%Y-%m", "timezone": "Asia/Jakarta",
+                              "date": {"$dateFromString": {"dateString": "$created_at"}}}}
+
+
+@api.get("/admin/history/months")
+async def history_months(_=Depends(require_admin)):
+    rows = await db.tips.aggregate([
+        {"$match": {"status": {"$in": ["approved", "rejected"]}, "is_test": False}},
+        {"$group": {"_id": _month_expr(),
+                    "total": {"$sum": {"$cond": [{"$eq": ["$status", "approved"]}, "$amount", 0]}},
+                    "count": {"$sum": {"$cond": [{"$eq": ["$status", "approved"]}, 1, 0]}},
+                    "rejected": {"$sum": {"$cond": [{"$eq": ["$status", "rejected"]}, 1, 0]}}}},
+        {"$sort": {"_id": -1}},
+    ]).to_list(240)
+    return [{"month": r["_id"], "total": r["total"], "count": r["count"], "rejected": r["rejected"]} for r in rows]
+
+
+@api.get("/admin/history")
+async def history(month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+                  status: Literal["approved", "rejected"] = "approved", _=Depends(require_admin)):
+    docs = await db.tips.aggregate([
+        {"$match": {"status": status, "is_test": False}},
+        {"$addFields": {"_m": _month_expr()}},
+        {"$match": {"_m": month}},
+        {"$sort": {"created_at": -1}},
+        {"$limit": 2000},
+    ]).to_list(2000)
+    tips = [Tip.from_mongo({k: v for k, v in d.items() if k != "_m"}) for d in docs]
+    top: dict[str, int] = {}
+    for t in tips:
+        top[t.name] = top.get(t.name, 0) + t.amount
+    best = max(top.items(), key=lambda x: x[1]) if top else None
+    total = sum(t.amount for t in tips)
+    return {"month": month, "status": status, "total": total, "count": len(tips),
+            "average": total // len(tips) if tips else 0,
+            "top_supporter": {"name": best[0], "total": best[1]} if best else None,
+            "tips": [t.model_dump() for t in tips]}
 
 
 @api.post("/admin/overlay/test", response_model=Tip)

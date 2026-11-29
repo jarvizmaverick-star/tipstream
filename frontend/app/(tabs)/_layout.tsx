@@ -24,6 +24,10 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Icon sf="sparkles.tv.fill" />
           <NativeTabs.Trigger.Label>Overlay</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="history">
+          <NativeTabs.Trigger.Icon sf="calendar" />
+          <NativeTabs.Trigger.Label>Riwayat</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
         <NativeTabs.Trigger name="settings">
           <NativeTabs.Trigger.Icon sf="gearshape.fill" />
           <NativeTabs.Trigger.Label>Pengaturan</NativeTabs.Trigger.Label>
@@ -43,6 +47,7 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: "Verifikasi", tabBarButtonTestID: "tab-verify", tabBarIcon: ({ color }) => <Feather name="inbox" size={22} color={color} /> }} />
       <Tabs.Screen name="overlay" options={{ title: "Overlay", tabBarButtonTestID: "tab-overlay", tabBarIcon: ({ color }) => <Feather name="monitor" size={22} color={color} /> }} />
+      <Tabs.Screen name="history" options={{ title: "Riwayat", tabBarButtonTestID: "tab-history", tabBarIcon: ({ color }) => <Feather name="calendar" size={22} color={color} /> }} />
       <Tabs.Screen name="settings" options={{ title: "Pengaturan", tabBarButtonTestID: "tab-settings", tabBarIcon: ({ color }) => <Feather name="settings" size={22} color={color} /> }} />
     </Tabs>
   );

@@ -52,6 +52,13 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Uploads: 15 MB limit, a clear 400 error for empty files, and failure reasons written to the log.
 - The app now opens a "Tempel kode QRIS manual" field when an upload fails, and asks the image picker for JPEG-compatible files.
 
+## Implemented (2026-11-29, iteration 6)
+- **Color wheel** on every overlay color field (reanimated-color-picker wheel + brightness slider), next to the quick swatches.
+- **Overlay position:** a 3x3 alignment grid for Alert, Goal and QR. It is applied on the overlay pages and in the app preview. Defaults: alert centre, goal top centre, QR bottom right.
+- **Reset Goal** button in the Milestone card. Both reset buttons need a second tap within 4 seconds to confirm.
+- **New Riwayat (history) tab:** transactions grouped by month (Jakarta time) in month columns, with total, count, average, top supporter, and Berhasil/Ditolak filters.
+- The tip page runs on the server on its own, so tips arrive even when the creator is offline or the app is closed. It needs Publish for 24/7 availability.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

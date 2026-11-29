@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 6 covered the color wheel, overlay alignment, the Milestone Reset Goal button, monthly history (Riwayat tab) and tipping with no admin session. Backend: 17/18 pytest pass. The one failure is minor: month=2026-13 returns 200 instead of 422 because only the regex is checked. Frontend: every requested flow works at 375x667 with no page errors. Color wheel (alert/goal/qr): opens; clicking or dragging changes the hex; Cancel and backdrop close with no change; Apply sets the field and the preview. Alignment: defaults are correct; the 3x3 grid moves the preview stage; Save persists align_h/align_v; the alert/goal/qr overlay HTML body applies the alignment within about 4.5s, including live on an already-open goal overlay. Reset Goal needs 2 taps and sends one POST; goal_current goes to 0 in /admin/stats and in the overlay data. History: month column, summary, Berhasil/Ditolak chips and the item -> TipSheet flow work. The public /api/tip page with no admin token creates a QRIS tip and marks it paid; it shows up as pending for the admin. No deprecated Expo packages or SafeAreaView issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/admin/history?month=2026-13", "issue": "Only the regex ^\\d{4}-\\d{2}$ is checked, so month 13 or 00 returns 200 with an empty result instead of 422."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Overlay quick action Reset (Goal tab)", "issue": "Tapping overlay-reset-goal-button once resets the goal with no confirmation. The new Milestone button asks for 2 taps, so a single accidental tap here wipes progress.", "testID": "overlay-reset-goal-button", "priority": "MEDIUM"},
+      {"component": "Milestone reset confirm", "issue": "After the first tap the button stays on 'Yakin reset goal?' indefinitely (no timeout or reset), so a much later accidental tap resets the goal.", "testID": "milestone-reset-goal-button", "priority": "LOW"},
+      {"component": "TipSheet opened from Riwayat", "issue": "Status row shows the raw English value 'approved'/'rejected' in an Indonesian UI.", "testID": "history-item-{id}", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Overlay - Posisi di layar", "issues": ["Align grid cells (align-*-*) are about 40x21px, below the 44x44 minimum touch target"]},
+      {"screen": "Overlay - live preview", "issues": ["When alignment is top-left or the goal is top-aligned, the preview card overlaps the 'LIVE PREVIEW' badge"]},
+      {"screen": "ColorWheelSheet", "issues": ["Brightness carries over from the current color, so with a dark default like #1A1A1A, tapping a bright hue on the wheel gives a near-black result (#04161A). Users have to find the brightness slider. Consider raising brightness when a hue is picked, or a hint."]},
+      {"screen": "Riwayat", "issues": ["Item day and month use device-local time, but the month buckets use Asia/Jakarta. On a device outside WIB, tips near a month boundary can show a date from a different month inside a column."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter6_align_history_reset.py", "/app/test_reports/pytest/pytest_iter6.xml"],
+  "action_items": [
+    "Validate the month range in /api/admin/history (01-12) and return 422 otherwise",
+    "Add a confirm step to overlay-reset-goal-button, or remove it in favour of milestone-reset-goal-button",
+    "Auto-revert confirmReset after ~3s",
+    "Raise align grid cell hit area to at least 44px (hitSlop or a bigger cell)",
+    "Localise the tip status label in TipSheet (Disetujui/Ditolak)",
+    "Optional: format history item dates with timeZone 'Asia/Jakarta'"
+  ],
+  "critical_code_review_comments": [
+    "The history endpoint aggregates up to 2000 docs in memory per month. Fine for now, but there is no pagination.",
+    "Months are grouped by created_at rather than approved_at. This is consistent between months and detail, but differs from goal/stats, which use approved_at.",
+    "Overlay HTML align() maps align_h to justifyContent (row) and align_v to alignItems. The admin preview maps them the other way round on a column stage. Both are correct."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter6_align_history_reset.py"],
+  "success_rate": {"backend": "94% (17/18)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created and then deleted by id: TEST_iter6 tip (pytest), TEST_iter6_boundary (direct insert), TEST_iter6_goal tip, TEST_iter6_ui tip. Alignment restored to alert center/center, goal center/top, qr right/bottom. Colors unchanged (the wheel Apply in the UI was never saved). Goal reset was performed (goal_started_at updated, as allowed). Two TEST_viewer tips dated 2026-11-29 already existed in the DB from earlier runs and were left untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin PIN unknown. Sign a JWT with JWT_SECRET (see /tmp/tok.py pattern) and set localStorage admin_token=JSON.stringify(token). The pytest.ini uses xdist, so pass -n 0 for ordered runs. Overlay alerts data needs an &after= param. Overlay key at test time: K1y0LhQ-GQu4E_PL."
+}

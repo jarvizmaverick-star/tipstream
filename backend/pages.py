@@ -6,6 +6,8 @@ FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
 
 COMMON_JS = r"""
 const rp = n => 'Rp ' + Number(n||0).toLocaleString('id-ID');
+const H = {left:'flex-start',center:'center',right:'flex-end'}, V = {top:'flex-start',center:'center',bottom:'flex-end'};
+function align(c){ document.body.style.justifyContent = H[c.align_h] || 'center'; document.body.style.alignItems = V[c.align_v] || 'center'; }
 const esc = s => String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let actx;
 function tone(f0, f1, dur, vol, delay){
@@ -180,7 +182,7 @@ init();
 ALERT_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Tip Alert</title>""" + FONTS + r"""
 <style>
 html,body{margin:0;background:transparent;overflow:hidden;height:100%}
-body{display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans',sans-serif}
+body{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:32px;font-family:'Plus Jakarta Sans',sans-serif}
 #box{opacity:0;max-width:86vw;min-width:320px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
 .amt{font-family:Outfit;font-weight:800;font-size:56px;letter-spacing:-.02em;line-height:1}
 .ttl{font-family:Outfit;font-weight:600;font-size:26px;margin-top:12px;line-height:1.25}
@@ -201,7 +203,7 @@ let cursor = null, queue = [], busy = false, cfg = null, seen = new Set();
 async function poll(){
   try{
     const r = await fetch(`/api/overlay/data/alerts?key=${encodeURIComponent(key)}&after=${encodeURIComponent(cursor||'9')}`);
-    const d = await r.json(); cfg = d.config;
+    const d = await r.json(); cfg = d.config; align(cfg);
     if(cursor === null){ cursor = d.server_time; return; }
     d.alerts.forEach(a => { if(!seen.has(a.id)){ seen.add(a.id); queue.push(a); } cursor = a.approved_at > cursor ? a.approved_at : cursor; });
     next();
@@ -226,8 +228,8 @@ poll(); setInterval(poll, 2000);
 GOAL_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Goal</title>""" + FONTS + r"""
 <style>
 html,body{margin:0;background:transparent;overflow:hidden;height:100%}
-body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
-#g{position:relative;padding:20px 24px 16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.35);animation:fadeIn .45s ease-out}
+body{display:flex;align-items:flex-start;justify-content:center;padding:32px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
+#g{position:relative;width:min(640px,100%);box-sizing:border-box;padding:20px 24px 16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.35);animation:fadeIn .45s ease-out}
 @keyframes fadeIn{from{opacity:0}}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .t{font-family:Outfit;font-weight:800;font-size:24px}
@@ -280,7 +282,7 @@ function runCel(){
 }
 async function poll(){
   try{
-    const d = await (await fetch(`/api/overlay/data/goal?key=${encodeURIComponent(key)}`)).json(); const c = d.config; cfg = c;
+    const d = await (await fetch(`/api/overlay/data/goal?key=${encodeURIComponent(key)}`)).json(); const c = d.config; cfg = c; align(c);
     const pct = c.target ? Math.min(100, d.current / c.target * 100) : 0;
     const g = document.getElementById('g');
     g.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`; g.style.color = c.text_color; g.style.borderRadius = c.radius + 'px';
@@ -309,7 +311,7 @@ poll(); setInterval(poll, 3000);
 QR_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>QR Tip</title>""" + FONTS + r"""
 <style>
 html,body{margin:0;background:transparent;overflow:hidden;height:100%}
-body{padding:16px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
+body{display:flex;align-items:flex-end;justify-content:flex-end;padding:32px;font-family:'Plus Jakarta Sans',sans-serif;box-sizing:border-box}
 #q{display:inline-flex;flex-direction:column;align-items:center;padding:18px 18px 16px;border:1px solid rgba(255,255,255,.14);
 box-shadow:0 12px 40px rgba(0,0,0,.35);opacity:0;animation:fadeIn .45s ease-out forwards}
 #q.float{animation:fadeIn .45s ease-out forwards, float 4s ease-in-out .45s infinite}
@@ -322,14 +324,14 @@ box-shadow:0 12px 40px rgba(0,0,0,.35);opacity:0;animation:fadeIn .45s ease-out 
 .l{font-size:11px;opacity:.55;margin-top:4px;text-align:center}
 </style></head><body><div id="q"><div class="t" id="t"></div><div class="img"><img id="img" alt="QR"></div>
 <div class="s" id="s"></div><div class="l" id="l"></div></div>
-<script>
+<script>""" + COMMON_JS + r"""
 const key = new URLSearchParams(location.search).get('key');
 const link = location.origin + '/api/tip';
 let last = '';
 async function poll(){
   try{
     const d = await (await fetch(`/api/overlay/data/qr?key=${encodeURIComponent(key)}`)).json(); const c = d.config;
-    const sig = JSON.stringify(c); if(sig === last) return; last = sig;
+    const sig = JSON.stringify(c); if(sig === last) return; last = sig; align(c);
     const q = document.getElementById('q');
     q.className = c.float_anim ? 'float' : '';
     q.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`; q.style.color = c.text_color; q.style.borderRadius = c.radius + 'px';

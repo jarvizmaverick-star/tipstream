@@ -2,12 +2,14 @@ import Feather from "@react-native-vector-icons/feather";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, BASE, overlayUrl, tipLink, type AlertConfig, type GoalConfig, type Milestone, type QrConfig, type Settings, type Stats } from "@/src/api";
+import { ColorWheelSheet } from "@/src/components/ColorWheelSheet";
 import { AlertPreview, GoalPreview, QrPreview } from "@/src/components/OverlayPreview";
 import { Button, Card, Chip, Field, PressableScale, SectionLabel, Toggle, useToast } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
@@ -29,6 +31,8 @@ export default function OverlayEditor() {
   const [goal, setGoal] = useState<GoalConfig | null>(null);
   const [qr, setQr] = useState<QrConfig | null>(null);
   const [celebrateTick, setCelebrateTick] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tick, setTick] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -57,6 +61,16 @@ export default function OverlayEditor() {
   };
   const qrUri = `${BASE}/api/qr?scale=8&data=${encodeURIComponent(tipLink())}&dark=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_dark) ? qr.qr_dark : "#000000")}&light=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_light) ? qr.qr_light : "#FFFFFF")}`;
   const url = overlayUrl(tab, settings.data.overlay_key);
+  const cur = tab === "alert" ? alert : tab === "goal" ? goal : qr;
+  const setAlign = (p: { align_h?: Align["h"]; align_v?: Align["v"] }) => (tab === "alert" ? setA(p) : tab === "goal" ? setG(p) : setQ(p));
+  const alignSection = (
+    <>
+      <SectionLabel>Posisi di layar</SectionLabel>
+      <Card>
+        <AlignPicker h={cur.align_h} v={cur.align_v} onChange={(h, v) => setAlign({ align_h: h, align_v: v })} />
+      </Card>
+    </>
+  );
 
   const save = async () => {
     setSaving(true);
@@ -74,6 +88,12 @@ export default function OverlayEditor() {
     catch (e: any) { toast(e.message, "err"); }
   };
   const celebrate = () => { feedback("success", "success"); setCelebrateTick((t) => t + 1); setTimeout(() => setCelebrateTick(0), 2600); };
+  const askReset = () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    if (confirmReset) { setConfirmReset(false); resetGoal(); return; }
+    setConfirmReset(true);
+    resetTimer.current = setTimeout(() => setConfirmReset(false), 4000);
+  };
   const testCelebrate = async () => {
     try { await save(); await api("/admin/goal/test-celebration", { method: "POST" }); celebrate(); toast("Tes perayaan dikirim ke overlay"); }
     catch (e: any) { toast(e.message, "err"); }
@@ -96,10 +116,12 @@ export default function OverlayEditor() {
         </View>
         <PressableScale testID="overlay-preview-canvas" onPress={() => (tab === "goal" ? celebrate() : setTick((t) => t + 1))} style={styles.canvas}>
           <Image source={{ uri: BG }} style={styles.canvasBg} contentFit="cover" />
-          <View style={styles.liveTag}><Text style={styles.liveTagT}>LIVE PREVIEW</Text></View>
-          {tab === "alert" ? <AlertPreview cfg={alert} tick={tick} />
-            : tab === "goal" ? <GoalPreview cfg={goal} current={stats.data?.goal_current ?? 0} celebrateTick={celebrateTick} />
-            : <QrPreview cfg={qr} qrUri={qrUri} />}
+          <View style={[styles.stage, { justifyContent: V_MAP[cur.align_v], alignItems: H_MAP[cur.align_h] }]} testID="overlay-preview-stage">
+            {tab === "alert" ? <AlertPreview cfg={alert} tick={tick} />
+              : tab === "goal" ? <GoalPreview cfg={goal} current={stats.data?.goal_current ?? 0} celebrateTick={celebrateTick} />
+              : <QrPreview cfg={qr} qrUri={qrUri} />}
+          </View>
+          <View style={styles.liveTag} pointerEvents="none"><Text style={styles.liveTagT}>LIVE PREVIEW</Text></View>
         </PressableScale>
       </View>
 
@@ -112,7 +134,7 @@ export default function OverlayEditor() {
             <Button label="Salin URL" icon="copy" onPress={copy} style={{ flex: 1 }} testID="overlay-copy-url-button" />
             {tab === "alert"
               ? <Button label="Tes Alert" icon="zap" variant="ghost" onPress={test} style={{ flex: 1 }} testID="overlay-test-alert-button" />
-              : tab === "goal" ? <Button label="Reset" icon="rotate-ccw" variant="ghost" onPress={resetGoal} style={{ flex: 1 }} testID="overlay-reset-goal-button" />
+              : tab === "goal" ? <Button label={confirmReset ? "Yakin reset?" : "Reset"} icon="rotate-ccw" variant="ghost" onPress={askReset} style={{ flex: 1 }} testID="overlay-reset-goal-button" />
               : null}
           </View>
           {tab === "goal" && <Button label="Tes Perayaan Milestone" icon="award" variant="ghost" onPress={testCelebrate} style={{ marginTop: 8 }} testID="overlay-test-celebration-button" />}
@@ -190,6 +212,14 @@ export default function OverlayEditor() {
               {goal.milestones.length < 8 && <Button label="Tambah Milestone" icon="plus" variant="ghost" onPress={addM} testID="milestone-add-button" />}
               <Toggle label="Perayaan otomatis" hint="Confetti + banner saat milestone/goal tercapai" value={goal.celebrate} onChange={(v) => setG({ celebrate: v })} testID="goal-celebrate-toggle" />
               <Toggle label="Suara perayaan" value={goal.sound} onChange={(v) => setG({ sound: v })} testID="goal-sound-toggle" />
+              <View style={styles.resetBox}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.resetT}>Progres saat ini: {Math.floor(goal.target ? Math.min(100, ((stats.data?.goal_current ?? 0) / goal.target) * 100) : 0)}%</Text>
+                  <Text style={styles.hint}>Reset untuk mulai goal & milestone baru dari Rp 0. Riwayat transaksi tetap tersimpan.</Text>
+                </View>
+              </View>
+              <Button label={confirmReset ? "Yakin reset goal?" : "Reset Goal"} icon="rotate-ccw" variant="danger"
+                onPress={askReset} testID="milestone-reset-goal-button" />
             </Card>
             <SectionLabel>Desain</SectionLabel>
             <Card>
@@ -202,6 +232,7 @@ export default function OverlayEditor() {
             </Card>
           </>
         )}
+        {alignSection}
         <Button label="Simpan Overlay" icon="save" onPress={save} loading={saving} style={{ marginTop: 24 }} testID="overlay-save-button" />
       </KeyboardAwareScrollView>
     </View>
@@ -211,8 +242,10 @@ export default function OverlayEditor() {
 function ColorField({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID: string }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const [wheel, setWheel] = useState(false);
   return (
     <View style={styles.colorField}>
+      <ColorWheelSheet visible={wheel} value={value} label={label} onClose={() => setWheel(false)} onPick={onChange} testID={testID} />
       <View style={styles.colorTop}>
         <Text style={styles.fieldLabel}>{label}</Text>
         <View style={styles.hexWrap}>
@@ -222,11 +255,48 @@ function ColorField({ label, value, onChange, testID }: { label: string; value: 
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <PressableScale testID={`${testID}-wheel-button`} onPress={() => setWheel(true)} style={styles.wheelBtn}>
+          <LinearGradient colors={["#FF4D4D", "#FFD84D", "#4DFF88", "#4DC3FF", "#B34DFF", "#FF4DB8"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.wheelGrad}>
+            <View style={styles.wheelDot}><Feather name="droplet" size={14} color={colors.onSurface} /></View>
+          </LinearGradient>
+        </PressableScale>
         {PALETTE.map((p) => (
           <PressableScale key={p} testID={`${testID}-swatch-${p.slice(1)}`} onPress={() => onChange(p)}
             style={[styles.swatch, { backgroundColor: p }, value.toUpperCase() === p && styles.swatchOn]}>{null}</PressableScale>
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+type Align = { h: "left" | "center" | "right"; v: "top" | "center" | "bottom" };
+const H_MAP = { left: "flex-start", center: "center", right: "flex-end" } as const;
+const V_MAP = { top: "flex-start", center: "center", bottom: "flex-end" } as const;
+const V_LABEL = { top: "Atas", center: "Tengah", bottom: "Bawah" };
+const H_LABEL = { left: "kiri", center: "tengah", right: "kanan" };
+
+function AlignPicker({ h, v, onChange }: { h: Align["h"]; v: Align["v"]; onChange: (h: Align["h"], v: Align["v"]) => void }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.alignRow}>
+      <View style={styles.alignGrid} testID="align-grid">
+        {(["top", "center", "bottom"] as const).map((vv) => (
+          <View key={vv} style={styles.alignLine}>
+            {(["left", "center", "right"] as const).map((hh) => {
+              const on = hh === h && vv === v;
+              return (
+                <PressableScale key={hh} testID={`align-${vv}-${hh}`} onPress={() => onChange(hh, vv)} style={[styles.alignCell, on && styles.alignCellOn]}>
+                  <View style={[styles.alignDot, on && styles.alignDotOn]} />
+                </PressableScale>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={styles.alignT} testID="align-label">{V_LABEL[v]} {v === "center" && h === "center" ? "" : H_LABEL[h]}</Text>
+        <Text style={styles.hint}>Atur posisi overlay di dalam kanvas 1920×1080. Overlay tetap transparan di area lain.</Text>
+      </View>
     </View>
   );
 }
@@ -281,6 +351,20 @@ const useStyles = makeStyles((c) => ({
   msInput: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: 12, color: c.onSurface, fontFamily: fonts.text, fontSize: 14, paddingHorizontal: 12, height: 44, minWidth: 0 },
   msDel: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   warn: { color: c.warning, fontFamily: fonts.text, fontSize: 12, marginBottom: 12 },
+  stage: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, padding: 12 },
+  wheelBtn: { width: 44, height: 44, borderRadius: 999, overflow: "hidden" },
+  wheelGrad: { flex: 1, alignItems: "center", justifyContent: "center" },
+  wheelDot: { width: 24, height: 24, borderRadius: 999, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" },
+  alignRow: { flexDirection: "row", gap: 16, alignItems: "center" },
+  alignGrid: { width: 168, height: 140, backgroundColor: c.surface, borderRadius: 12, borderWidth: 1, borderColor: c.border, padding: 4, justifyContent: "space-between" },
+  alignLine: { flexDirection: "row", justifyContent: "space-between", flex: 1 },
+  alignCell: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 8 },
+  alignCellOn: { backgroundColor: c.surfaceTertiary },
+  alignDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: c.borderStrong },
+  alignDotOn: { width: 14, height: 14, backgroundColor: c.brandPrimary },
+  alignT: { color: c.onSurface, fontFamily: fonts.display, fontSize: 16, fontWeight: "700" },
+  resetBox: { flexDirection: "row", marginTop: 8, marginBottom: 12 },
+  resetT: { color: c.onSurface, fontFamily: fonts.text, fontSize: 14, fontWeight: "600", marginBottom: 2 },
   stepRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   stepLabel: { color: c.onSurface, fontFamily: fonts.text, fontSize: 15, fontWeight: "600", flex: 1 },
   stepBtn: { width: 44, height: 44, borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong, alignItems: "center", justifyContent: "center" },
