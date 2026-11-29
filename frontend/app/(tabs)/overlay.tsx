@@ -9,6 +9,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, BASE, overlayUrl, tipLink, type AlertConfig, type GoalConfig, type Milestone, type QrConfig, type Settings, type Stats } from "@/src/api";
+import { AlertMediaEditor } from "@/src/components/AlertMediaEditor";
 import { ColorWheelSheet } from "@/src/components/ColorWheelSheet";
 import { AlertPreview, GoalPreview, QrPreview } from "@/src/components/OverlayPreview";
 import { Button, Card, Chip, Field, PressableScale, SectionLabel, Toggle, useToast } from "@/src/components/ui";
@@ -47,9 +48,9 @@ export default function OverlayEditor() {
     return <View style={[styles.root, styles.center]}><ActivityIndicator color={colors.onSurface} /></View>;
   }
 
-  const setA = (p: Partial<AlertConfig>) => setAlert({ ...alert, ...p });
-  const setG = (p: Partial<GoalConfig>) => setGoal({ ...goal, ...p });
-  const setQ = (p: Partial<QrConfig>) => setQr({ ...qr, ...p });
+  const setA = (p: Partial<AlertConfig>) => setAlert((prev) => (prev ? { ...prev, ...p } : prev));
+  const setG = (p: Partial<GoalConfig>) => setGoal((prev) => (prev ? { ...prev, ...p } : prev));
+  const setQ = (p: Partial<QrConfig>) => setQr((prev) => (prev ? { ...prev, ...p } : prev));
   const setM = (i: number, p: Partial<Milestone>) => setG({ milestones: goal.milestones.map((m, j) => (j === i ? { ...m, ...p } : m)) });
   const addM = () => {
     const used = new Set(goal.milestones.map((m) => m.amount));
@@ -169,8 +170,8 @@ export default function OverlayEditor() {
               <Field label="Minimal nominal tampil (Rp)" keyboardType="number-pad" value={String(alert.min_amount)} onChangeText={(v) => setA({ min_amount: +v.replace(/\D/g, "") || 0 })} testID="alert-min-input" />
               <Stepper label="Durasi tampil" unit="detik" value={alert.duration} min={2} max={30} onChange={(v) => setA({ duration: v })} testID="alert-duration" />
               <Toggle label="Tampilkan pesan" value={alert.show_message} onChange={(v) => setA({ show_message: v })} testID="alert-show-message-toggle" />
-              <Toggle label="Suara milky alert" hint="Bunyi lembut saat alert muncul" value={alert.sound} onChange={(v) => setA({ sound: v })} testID="alert-sound-toggle" />
             </Card>
+            <AlertMediaEditor alert={alert} setA={setA} />
             <SectionLabel>Animasi</SectionLabel>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {(["pop", "slide", "fade"] as const).map((a) => (

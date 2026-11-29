@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 8 tested custom tip-alert media (image upload, preset and uploaded sounds). Backend: 25 of 26 pytest cases passed. Working: upload of GIF/PNG/JPG/WEBP and MP3/WAV/OGG/M4A with magic-byte sniffing (files sent as octet-stream were classified correctly), rejection of empty/txt/pdf files and of files over 5MB/10MB with Indonesian messages, list by kind (422 for an invalid kind, no _id or storage_path in the response), public /api/media returning exact bytes and content-type, including after a backend restart (fetched from Emergent object storage), soft delete returning 404 and clearing alert.image_id/sound_id (sound_source goes back to preset), all 7 preset wavs (invalid name returns 422), and AlertConfig persistence and validation (image_size 60-600, sound_source and sound_preset literals). One failure: a non-image file declared as image/png is accepted. Overlay page in a browser: after POST /admin/overlay/test, #aimg shows /api/media/<id> at 200px directly above #box and the Audio src is /api/media/<sound_id>. With no image and the 'bubble' preset, #aimg is hidden and the Audio src is /api/sounds/bubble.wav. App UI (390x844): every listed testID renders and works: image thumbs, none, size stepper 200->220 (stepper hidden when no image), preview image shown and hidden, 7 preset chips, the preset/custom switch, custom row select and play, volume 80->70, the sound toggle hiding its controls, save persisting all fields to the API, and UI delete of audio and image updating both the list and the server settings. No deprecated Expo packages: expo-audio, expo-image-picker and expo-document-picker are used.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/media", "issue": "Spoofed content type is accepted. _sniff() returns None for unknown bytes and then falls back to the client-declared file.content_type, then to the file extension. An HTML or text payload uploaded as image/png is stored with kind=image and served publicly as image/png (test_reject_spoofed_content_type). Fix: when sniffing returns None, reject the file. At most allow the fallback for audio formats that sniffing cannot detect, e.g. AAC without ADTS."},
+      {"endpoint": "storage._call", "issue": "kw.pop('headers', {}) runs inside the retry loop. On the 503 retry the Content-Type header is already gone, so the PUT is retried without it. Pop headers once before the loop."},
+      {"endpoint": "PUT /api/admin/settings", "issue": "alert.image_id and alert.sound_id are not checked against existing, non-deleted media of the matching kind. Any string is accepted, and the overlay then renders a broken img or audio element."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AlertMediaEditor image thumbnail delete", "issue": "The delete (trash) button is 24x24, below the 44pt minimum touch target. It also only appears on the currently selected thumbnail, so to delete an unused image the user has to select it first.", "testID": "alert-image-delete-<id>", "priority": "low"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Overlay > Tip Alert live preview", "issues": ["The preview image is image_size*0.3 tall (up to 180px at 600px), but the sticky preview card is about 178px tall. At large sizes the image plus the alert box will overflow or clip inside the preview. Consider capping the preview scale or letting the card grow."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter8_alert_media.py", "/app/backend/tests/iter8_setup.py", "/app/test_reports/pytest/pytest_iter8.xml"],
+  "action_items": [
+    "Reject uploads whose magic bytes do not match a supported image or audio signature, instead of trusting the client Content-Type or extension (server.py:491).",
+    "storage.py _call: pop the headers kwarg once, outside the retry loop.",
+    "Optional: validate image_id/sound_id on PUT /admin/settings.",
+    "Increase the hit area of alert-image-delete-<id> to at least 44pt (e.g. hitSlop). Consider showing delete for unselected thumbnails or adding a long-press menu.",
+    "AlertMediaEditor: pickImage, pickAudio and remove call setA() after an await. overlay.tsx setA spreads the `alert` captured in that render's closure (setAlert({...alert, ...p})), so edits made during an upload are overwritten. Use the functional form setAlert(prev => ({...prev, ...p}))."
+  ],
+  "critical_code_review_comments": [
+    "server.py:491: the content-type fallback defeats magic-byte sniffing.",
+    "overlay.tsx:51: setA is not functional, which causes a stale-closure risk after async uploads in AlertMediaEditor.",
+    "server.py is 745 lines (>700); consider splitting the media routes into their own module."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter8_alert_media.py (new)", "/app/backend/tests/iter8_setup.py (new helper)"],
+  "success_rate": {"backend": "96% (25/26)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Created TEST_ media (13 via pytest, 2 via the UI helper) and 3 test tips. All were deleted by id. The main agent's media b97e4cea (t.gif) and ff000e84 (coin.wav) were deleted as requested. Alert restored to: image_id '', sound_source preset, sound_preset milky, sound_id '', volume 0.8, sound true, duration 10. image_size was reset to the default 160 (its original value was not captured). Other settings were not touched. 0 non-deleted media remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin JWT: sign HS256 {sub:'admin'} with JWT_SECRET from backend/.env. Do not use or change the PIN. UI auth: localStorage admin_token=JSON.stringify(token), then go to /overlay. pytest.ini forces -n 2 loadscope, so module-level STATE in the test file works. iter8_setup.py up|cleanup handles media setup and teardown. Media thumbnails only render after the /admin/media query resolves, so wait for alert-image-<id>.",
+  "rca_of_issue": ""
+}

@@ -183,7 +183,9 @@ ALERT_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Tip Ale
 <style>
 html,body{margin:0;background:transparent;overflow:hidden;height:100%}
 body{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:32px;font-family:'Plus Jakarta Sans',sans-serif}
-#box{opacity:0;max-width:86vw;min-width:320px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
+#wrap{opacity:0;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:86vw}
+#aimg{display:none;object-fit:contain;max-height:60vh;filter:drop-shadow(0 12px 30px rgba(0,0,0,.35))}
+#box{max-width:86vw;min-width:320px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
 .amt{font-family:Outfit;font-weight:800;font-size:56px;letter-spacing:-.02em;line-height:1}
 .ttl{font-family:Outfit;font-weight:600;font-size:26px;margin-top:12px;line-height:1.25}
 .msg{font-size:20px;margin-top:12px;opacity:.85;line-height:1.4}
@@ -195,15 +197,19 @@ body{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 @keyframes slideIn{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes fadeOut{from{opacity:1}to{opacity:0;transform:scale(.96)}}
-</style></head><body><div id="box"></div>
+</style></head><body><div id="wrap"><img id="aimg" alt=""><div id="box"></div></div>
 <script>""" + COMMON_JS + r"""
 const key = new URLSearchParams(location.search).get('key');
-const box = document.getElementById('box');
+const box = document.getElementById('box'), wrap = document.getElementById('wrap'), aimg = document.getElementById('aimg');
+const preload = {};
+function soundSrc(c){ return c.sound_source === 'custom' && c.sound_id ? `/api/media/${c.sound_id}` : `/api/sounds/${c.sound_preset || 'milky'}.wav`; }
+function warm(c){ if(c.image_id && !preload[c.image_id]){ const i = new Image(); i.src = `/api/media/${c.image_id}`; preload[c.image_id] = i; }
+  const s = soundSrc(c); if(!preload[s]){ const a = new Audio(); a.preload = 'auto'; a.src = s; preload[s] = a; } }
 let cursor = null, queue = [], busy = false, cfg = null, seen = new Set();
 async function poll(){
   try{
     const r = await fetch(`/api/overlay/data/alerts?key=${encodeURIComponent(key)}&after=${encodeURIComponent(cursor||'9')}`);
-    const d = await r.json(); cfg = d.config; align(cfg);
+    const d = await r.json(); cfg = d.config; align(cfg); warm(cfg);
     if(cursor === null){ cursor = d.server_time; return; }
     d.alerts.forEach(a => { if(!seen.has(a.id)){ seen.add(a.id); queue.push(a); } cursor = a.approved_at > cursor ? a.approved_at : cursor; });
     next();
@@ -217,9 +223,11 @@ function next(){
   box.style.color = c.text_color; box.style.borderRadius = c.radius + 'px';
   box.innerHTML = `<div class="amt" style="color:${c.accent_color}">${rp(a.amount)}</div><div class="ttl">${title}</div>` +
     (c.show_message && a.message && !c.template.includes('{message}') ? `<div class="msg">“${esc(a.message)}”</div>` : '');
-  box.className = 'show ' + c.animation;
-  if(c.sound){ const v = Math.max(0.01, Math.min(1, c.volume)) * .5; tone(523,540,.35,v); tone(784,800,.55,v*.9,.12); tone(1046,1060,.6,v*.5,.24); }
-  setTimeout(() => { box.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);
+  if(c.image_id){ aimg.src = `/api/media/${c.image_id}`; aimg.style.width = c.image_size + 'px'; aimg.style.display = 'block'; } else { aimg.style.display = 'none'; aimg.removeAttribute('src'); }
+  wrap.className = 'show ' + c.animation;
+  if(c.sound){ const v = Math.max(0.01, Math.min(1, c.volume));
+    try{ const au = new Audio(soundSrc(c)); au.volume = v; au.play().catch(() => { tone(523,540,.35,v*.5); tone(784,800,.55,v*.45,.12); }); }catch(e){} }
+  setTimeout(() => { wrap.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);
 }
 poll(); setInterval(poll, 2000);
 </script></body></html>"""

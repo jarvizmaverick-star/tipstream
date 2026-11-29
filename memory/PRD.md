@@ -63,6 +63,11 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - The unique code now follows the order of tips: 1, 2, … 50, then starts again at 1.
 - It uses an atomic Mongo counter (`counters.unique_code`), so codes don't clash when many tips come in at once, and the sequence continues after a restart.
 
+## Implemented (2026-11-29, alert media)
+- **Custom alert image:** upload a GIF, PNG, JPG or WEBP (max 10 MB) to Emergent Object Storage. It shows above the alert box and its size can be set from 60 to 600 px.
+- **Alert sound:** pick one of 7 built-in sounds (Milky, Bubble, Chime, Koin, Sparkle, Soft Bell, Pop) or upload your own MP3, WAV, OGG or M4A (max 5 MB). Each can be played from the app, and volume is adjustable.
+- **Media files:** the server checks the actual file contents and rejects other types. Files are public at `/api/media/{id}`, kept in a memory cache, and removed by soft delete.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

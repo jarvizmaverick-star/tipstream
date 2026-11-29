@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import Animated, { cancelAnimation, FadeIn, FadeOut, SlideInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
 
 import type { AlertConfig, GoalConfig, QrConfig } from "@/src/api";
-import { rp } from "@/src/api";
+import { mediaUrl, rp } from "@/src/api";
 import { fonts, makeStyles } from "@/src/theme";
 
 const safe = (c: string, fb: string) => (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) ? c : fb);
@@ -16,7 +16,8 @@ export function AlertPreview({ cfg, tick }: { cfg: AlertConfig; tick: number }) 
   const parts = cfg.template.split(/(\{name\}|\{amount\}|\{message\})/g);
   const entering = cfg.animation === "pop" ? ZoomIn.springify().damping(12) : cfg.animation === "slide" ? SlideInDown.duration(400) : FadeIn.duration(400);
   return (
-    <Animated.View key={`${tick}-${cfg.animation}`} entering={entering} testID="alert-preview">
+    <Animated.View key={`${tick}-${cfg.animation}`} entering={entering} testID="alert-preview" style={{ alignItems: "center", gap: 6 }}>
+      {cfg.image_id ? <Image source={{ uri: mediaUrl(cfg.image_id) }} style={{ width: Math.min(64, cfg.image_size * 0.3), height: Math.min(64, cfg.image_size * 0.3) }} contentFit="contain" autoplay testID="alert-preview-image" /> : null}
       <LinearGradient colors={[safe(cfg.bg_from, "#000000"), safe(cfg.bg_to, "#333333")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={[styles.alert, { borderRadius: Math.min(cfg.radius, 40) * 0.6 }]}>
         <Text style={[styles.amt, { color: safe(cfg.accent_color, "#FFFFFF") }]}>{rp(sample.amount)}</Text>

@@ -28,6 +28,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 import qris  # noqa: E402
+import storage  # noqa: E402
 import pages  # noqa: E402
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
@@ -94,6 +95,11 @@ class AlertConfig(BaseModel):
     animation: Literal["pop", "slide", "fade"] = "pop"
     align_h: Literal["left", "center", "right"] = "center"
     align_v: Literal["top", "center", "bottom"] = "center"
+    image_id: str = ""
+    image_size: int = Field(160, ge=60, le=600)
+    sound_source: Literal["preset", "custom"] = "preset"
+    sound_preset: Literal["milky", "bubble", "chime", "coin", "sparkle", "softbell", "pop"] = "milky"
+    sound_id: str = ""
 
 
 class GoalConfig(BaseModel):
@@ -318,6 +324,11 @@ async def admin_settings(_=Depends(require_admin)):
 @api.put("/admin/settings", response_model=Settings)
 async def update_settings(body: SettingsUpdate, _=Depends(require_admin)):
     fields = body.model_dump(exclude_none=True)
+    if "alert" in fields:
+        for k, kind in (("image_id", "image"), ("sound_id", "audio")):
+            mid = fields["alert"].get(k)
+            if mid and not await db.media.find_one({"id": mid, "kind": kind, "deleted": False}):
+                raise HTTPException(400, "File media tidak ditemukan")
     if "presets" in fields:
         fields["presets"] = sorted({p for p in fields["presets"] if 1000 <= p <= 100_000_000})[:6]
     if "message" in fields:
@@ -437,6 +448,123 @@ async def history(month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
             "average": total // len(tips) if tips else 0,
             "top_supporter": {"name": best[0], "total": best[1]} if best else None,
             "tips": [t.model_dump() for t in tips]}
+
+
+IMAGE_TYPES = {"image/gif": "gif", "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp"}
+AUDIO_TYPES = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
+               "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/m4a": "m4a"}
+EXT_TYPES = {"gif": "image/gif", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
+             "mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg", "m4a": "audio/mp4", "aac": "audio/aac"}
+MAX_IMAGE, MAX_AUDIO = 10 * 1024 * 1024, 5 * 1024 * 1024
+_media_cache: dict[str, tuple[bytes, str]] = {}
+
+
+def _sniff(data: bytes) -> Optional[str]:
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "audio/wav"
+    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+        return "audio/mpeg"
+    if data[:4] == b"OggS":
+        return "audio/ogg"
+    if data[4:8] == b"ftyp":
+        return "audio/mp4"
+    return None
+
+
+class Media(BaseModel):
+    id: str
+    kind: Literal["image", "audio"]
+    name: str
+    content_type: str
+    size: int
+    created_at: str
+
+
+@api.post("/admin/media", response_model=Media)
+async def upload_media(file: UploadFile = File(...), _=Depends(require_admin)):
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "File kosong")
+    ctype = _sniff(data) or ""
+    if ctype in IMAGE_TYPES:
+        kind, ext, limit = "image", IMAGE_TYPES[ctype], MAX_IMAGE
+    elif ctype in AUDIO_TYPES:
+        kind, ext, limit = "audio", AUDIO_TYPES[ctype], MAX_AUDIO
+    else:
+        raise HTTPException(400, "Format tidak didukung. Gambar: GIF/PNG/JPG. Suara: MP3/WAV/OGG/M4A.")
+    if len(data) > limit:
+        raise HTTPException(400, f"Ukuran maksimal {limit // (1024 * 1024)} MB")
+    mid = str(uuid.uuid4())
+    path = f"{storage.APP_NAME}/uploads/admin/{mid}.{ext}"
+    try:
+        res = await run_in_threadpool(storage.put_object, path, data, ctype)
+    except Exception as e:
+        code = getattr(getattr(e, "response", None), "status_code", None)
+        logging.getLogger("storage").error("upload failed: %s", e)
+        raise HTTPException(402 if code == 402 else 502, "Kuota penyimpanan habis" if code == 402 else "Gagal menyimpan file, coba lagi")
+    m = Media(id=mid, kind=kind, name=(file.filename or f"{kind}.{ext}")[:80], content_type=ctype, size=len(data),
+              created_at=iso(now()))
+    await db.media.insert_one({**m.model_dump(), "storage_path": res["path"], "deleted": False})
+    _media_cache[mid] = (data, ctype)
+    return m
+
+
+@api.get("/admin/media", response_model=list[Media])
+async def list_media(kind: Literal["image", "audio"], _=Depends(require_admin)):
+    docs = await db.media.find({"kind": kind, "deleted": False}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [Media(**d) for d in docs]
+
+
+@api.delete("/admin/media/{mid}")
+async def delete_media(mid: str, _=Depends(require_admin)):
+    res = await db.media.update_one({"id": mid}, {"$set": {"deleted": True}})
+    if not res.matched_count:
+        raise HTTPException(404, "File tidak ditemukan")
+    s = await get_settings()
+    upd = {}
+    if s.alert.image_id == mid:
+        upd["alert.image_id"] = ""
+    if s.alert.sound_id == mid:
+        upd["alert.sound_id"] = ""
+        upd["alert.sound_source"] = "preset"
+    if upd:
+        await save_settings(upd)
+    _media_cache.pop(mid, None)
+    return {"ok": True}
+
+
+@api.get("/media/{mid}")
+async def get_media(mid: str):
+    hit = _media_cache.get(mid)
+    if not hit:
+        doc = await db.media.find_one({"id": mid, "deleted": False})
+        if not doc:
+            raise HTTPException(404, "File tidak ditemukan")
+        try:
+            data, _ct = await run_in_threadpool(storage.get_object, doc["storage_path"])
+        except Exception:
+            raise HTTPException(502, "Gagal memuat file")
+        hit = (data, doc["content_type"])
+        if sum(len(v[0]) for v in _media_cache.values()) < 80 * 1024 * 1024:
+            _media_cache[mid] = hit
+    return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+SOUND_DIR = ROOT_DIR / "sounds"
+
+
+@api.get("/sounds/{name}.wav")
+async def preset_sound(name: Literal["milky", "bubble", "chime", "coin", "sparkle", "softbell", "pop"]):
+    return Response((SOUND_DIR / f"{name}.wav").read_bytes(), media_type="audio/wav",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @api.post("/admin/overlay/test", response_model=Tip)
@@ -608,6 +736,10 @@ async def startup():
     if not await db.admin.find_one({"_id": "admin"}):
         await db.admin.insert_one({"_id": "admin", "pin_hash": hash_pin("123456")})
     await get_settings()
+    try:
+        await run_in_threadpool(storage.init_storage)
+    except Exception as e:
+        logging.getLogger("storage").error("init failed: %s", e)
 
 
 @app.on_event("shutdown")

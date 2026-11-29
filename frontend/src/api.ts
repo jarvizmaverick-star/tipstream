@@ -43,6 +43,7 @@ export type AlertConfig = {
   bg_from: string; bg_to: string; text_color: string; accent_color: string; radius: number;
   animation: "pop" | "slide" | "fade";
   align_h: "left" | "center" | "right"; align_v: "top" | "center" | "bottom";
+  image_id: string; image_size: number; sound_source: "preset" | "custom"; sound_preset: string; sound_id: string;
 };
 
 export type GoalConfig = {
@@ -70,6 +71,9 @@ export type MessageConfig = {
 };
 
 export type Stats = { pending: number; today_total: number; today_count: number; goal_current: number; goal_target: number };
+
+export type MediaItem = { id: string; kind: "image" | "audio"; name: string; content_type: string; size: number; created_at: string };
+export const mediaUrl = (id: string) => `${BASE}/api/media/${id}`;
 
 export const tipLink = () => `${BASE}/api/tip`;
 export const overlayUrl = (kind: "alert" | "goal" | "qr", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;
