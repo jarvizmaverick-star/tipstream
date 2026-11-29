@@ -1,0 +1,27 @@
+{
+  "summary": "Iteration 12: tested the 60-min pay window, the robust 'Saya sudah bayar' flow, idempotent /paid, and the admin waiting-tips view with move-to-pending. Backend 9/9 pytest passed. Tip page (390x844): expired timer message shows and the button stays enabled and works. Network abort and a >15s delay (client 15s AbortController) both show an inline tip-paid-error with retry text, and the button is re-enabled with the label 'Coba lagi: Saya sudah bayar'. No window.alert or dialog appeared. Extra clicks while a request is in flight send no duplicate requests (1 request), and a double-click sends only 1 request. After unblocking, the tip reaches tip-waiting-state. Admin app: the filter-waiting chip 'Belum klaim' lists waiting tips. The sheet shows tip-move-to-pending-button plus a 2-tap tip-reject-button ('Yakin tolak?'). Moving a tip shows the toast 'Dipindahkan ke Kotak Verifikasi' and the tip appears under filter-pending. Empty state for the waiting filter was checked in code only, because the DB holds about 10 real waiting tips.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Public tip page /api/tip (390x844)", "issues": ["The inline tip-paid-error sits at the bottom of the viewport, so the last line is cut off below the fold after a failure. Consider scrolling it into view or placing it above the button."]},
+      {"screen": "Admin inbox", "issues": ["When switching to filter-pending right after a move, the cached list shows briefly (about 1 frame to 1s) before the refetch adds the moved tip. This is stale-while-revalidate behavior and minor."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter12_paid_robust_waiting.py", "/app/test_reports/pytest/pytest_iter12.xml"],
+  "action_items": [
+    "Optional: scrollIntoView the tip-paid-error on failure so the full retry text is visible on small screens."
+  ],
+  "critical_code_review_comments": [
+    "move_to_pending is atomic (conditional update_one on status=waiting) and correctly idempotent. moved_by_admin is stored in Mongo but popped from the response, so nothing reads it yet. That is harmless, but you could expose it later for audit.",
+    "The /paid endpoint never checks expiry, as intended. Stale claims rely on the admin rejecting them."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter12_paid_robust_waiting.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_iter12*, TEST_ui_iter12 and TEST_wait_A/B/C tips. All were deleted by id afterwards. The unique_code counter advanced as a side effect of creating tips.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin JWT is signed with JWT_SECRET (HS256 {sub:'admin',iat,exp}); in the UI set localStorage admin_token=JSON.stringify(token) and reload. The DB contains about 10 real waiting tips: don't touch them. Expiry was simulated by intercepting the POST /api/public/tips response and rewriting expires_at."
+}

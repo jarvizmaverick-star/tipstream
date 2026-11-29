@@ -35,7 +35,7 @@ client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ['JWT_SECRET']
 TOKEN_DAYS = 7
-PAY_WINDOW_MIN = 15
+PAY_WINDOW_MIN = 60
 _attempts: dict[str, dict] = {}
 HEX = r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
 Hex = Annotated[str, Field(pattern=HEX)]
@@ -398,6 +398,19 @@ async def reject(tip_id: str, _=Depends(require_admin)):
     return await _decide(tip_id, False)
 
 
+@api.post("/admin/tips/{tip_id}/move-to-pending", response_model=Tip)
+async def move_to_pending(tip_id: str, _=Depends(require_admin)):
+    upd = {"status": "pending", "claimed_at": iso(now()), "moved_by_admin": True}
+    res = await db.tips.update_one({"id": tip_id, "status": "waiting"}, {"$set": upd})
+    doc = await db.tips.find_one({"id": tip_id})
+    if not doc:
+        raise HTTPException(404, "Tip tidak ditemukan")
+    if not res.modified_count and doc["status"] != "pending":
+        raise HTTPException(400, "Tip sudah diproses")
+    doc.pop("moved_by_admin", None)
+    return Tip.from_mongo(doc)
+
+
 @api.get("/admin/stats")
 async def stats(_=Depends(require_admin)):
     s = await get_settings()
@@ -676,8 +689,6 @@ async def claim_paid(tip_id: str):
     doc = await db.tips.find_one({"id": tip_id})
     if not doc:
         raise HTTPException(404, "Tip tidak ditemukan")
-    if doc["status"] == "waiting" and now() - datetime.fromisoformat(doc["created_at"]) > timedelta(minutes=PAY_WINDOW_MIN + 2):
-        raise HTTPException(400, "QRIS sudah kedaluwarsa, silakan buat tip baru")
     res = await db.tips.update_one({"id": tip_id, "status": "waiting"},
                                    {"$set": {"status": "pending", "claimed_at": iso(now())}})
     doc = await db.tips.find_one({"id": tip_id})

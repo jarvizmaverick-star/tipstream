@@ -85,7 +85,7 @@ background:linear-gradient(135deg,#fff 0%,#cfcfcf 100%);color:#000;transition:tr
 const card = document.getElementById('card');
 let P, amount = 0, tip, timerInt, pollInt;
 const click = () => tone(520, 760, .12, .25);
-async function j(url, opt){ const r = await fetch(url, opt); const d = await r.json().catch(()=>({}));
+async function j(url, opt){ const r = await fetch(url, opt || {}); const d = await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(typeof d.detail==='string'?d.detail:'Terjadi kesalahan'); return d; }
 async function init(){
   try{ P = await j('/api/public/profile'); }catch(e){ card.innerHTML='<div class="state"><div class="big">Creator tidak ditemukan</div></div>'; return; }
@@ -152,15 +152,34 @@ function showQr(d){
   <p class="muted">Bayar <b>tepat</b> sesuai nominal (termasuk kode unik ${tip.unique_code}) agar mudah diverifikasi.<br>${esc(d.merchant)}</p>
   <div class="timer" id="timer"></div>
   <button class="btn" id="paid" data-testid="tip-paid-button">Saya sudah bayar</button>
+  <div class="err" id="paid-err" data-testid="tip-paid-error"></div>
   <button class="btn ghost" id="back" data-testid="tip-cancel-button">Batal</button>`;
   const end = new Date(d.expires_at).getTime();
   const tick = () => { const s = Math.max(0, Math.floor((end-Date.now())/1000));
-    document.getElementById('timer').textContent = s ? `Berlaku ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}` : 'QRIS kedaluwarsa, buat ulang';
-    if(!s){ clearInterval(timerInt); document.getElementById('paid').disabled = true; } };
+    const el = document.getElementById('timer'); if(!el) return;
+    el.textContent = s ? `Berlaku ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}` : 'Waktu QRIS habis. Kalau kamu sudah bayar, tetap tekan "Saya sudah bayar".';
+    el.setAttribute('data-expired', s ? '0' : '1');
+    if(!s) clearInterval(timerInt); };
   tick(); timerInt = setInterval(tick, 1000);
   document.getElementById('back').onclick = () => { clearInterval(timerInt); amount = 0; form(); };
-  document.getElementById('paid').onclick = async () => { click(); clearInterval(timerInt);
-    try{ await j(`/api/public/tips/${tip.id}/paid`,{method:'POST'}); waiting(); }catch(e){ alert(e.message); } };
+  const paid = document.getElementById('paid'), perr = document.getElementById('paid-err');
+  let sending = false;
+  paid.onclick = async () => {
+    if(sending) return; sending = true; click();
+    paid.disabled = true; paid.textContent = 'Mengirim konfirmasi…'; perr.textContent = '';
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 15000);
+    try{
+      const d = await j(`/api/public/tips/${tip.id}/paid`, {method:'POST', signal: ctrl.signal});
+      clearTimeout(to); clearInterval(timerInt);
+      if(d.status === 'approved' || d.status === 'rejected') return done(d.status === 'approved');
+      waiting();
+    }catch(e){
+      clearTimeout(to);
+      perr.textContent = (e.name === 'AbortError' ? 'Koneksi lambat.' : (e.message && e.message !== 'Failed to fetch' && e.message !== 'Terjadi kesalahan' ? e.message : 'Gagal terhubung.')) + ' Tekan tombol lagi untuk mencoba ulang — aman diulang, tip tidak akan dobel.';
+      paid.disabled = false; paid.textContent = 'Coba lagi: Saya sudah bayar';
+      perr.scrollIntoView({behavior:'smooth', block:'center'});
+    }finally{ sending = false; }
+  };
 }
 function waiting(){
   card.innerHTML = `<div class="state" data-testid="tip-waiting-state"><div class="ring"></div><div class="big">Menunggu verifikasi</div>

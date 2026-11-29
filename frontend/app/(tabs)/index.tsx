@@ -14,6 +14,7 @@ import { fonts, makeStyles, useTheme } from "@/src/theme";
 
 const FILTERS = [
   { key: "pending", label: "Pending" },
+  { key: "waiting", label: "Belum klaim" },
   { key: "approved", label: "Disetujui" },
   { key: "rejected", label: "Ditolak" },
 ] as const;
@@ -43,6 +44,23 @@ export default function Inbox() {
     }
     lastPending.current = p;
   }, [stats.data?.pending, toast]);
+
+  const moveToPending = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await api(`/admin/tips/${selected.id}/move-to-pending`, { method: "POST" });
+      feedback("success", "success");
+      toast("Dipindahkan ke Kotak Verifikasi");
+      setSelected(null);
+      qc.invalidateQueries({ queryKey: ["tips"] });
+      qc.invalidateQueries({ queryKey: ["stats"] });
+    } catch (e: any) {
+      toast(e.message, "err");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const decide = async (approve: boolean) => {
     if (!selected) return;
@@ -93,8 +111,8 @@ export default function Inbox() {
           ListEmptyComponent={
             <View style={styles.empty} testID="inbox-empty">
               <Feather name="inbox" size={40} color={colors.borderStrong} />
-              <Text style={styles.emptyT}>{filter === "pending" ? "Belum ada mutasi baru" : "Belum ada data"}</Text>
-              <Text style={styles.emptyS}>Tip yang diklaim audiens akan muncul di sini secara realtime.</Text>
+              <Text style={styles.emptyT}>{filter === "pending" ? "Belum ada mutasi baru" : filter === "waiting" ? "Tidak ada tip yang belum diklaim" : "Belum ada data"}</Text>
+              <Text style={styles.emptyS}>{filter === "waiting" ? "Tip yang QRIS-nya sudah dibuat tapi audiens belum menekan “Saya sudah bayar”. Kalau mutasinya ada, pindahkan ke verifikasi." : "Tip yang diklaim audiens akan muncul di sini secara realtime."}</Text>
             </View>
           }
           renderItem={({ item, index }) => (
@@ -114,7 +132,7 @@ export default function Inbox() {
           )}
         />
       )}
-      <TipSheet tip={selected} busy={busy} onClose={() => setSelected(null)} onDecide={decide} />
+      <TipSheet tip={selected} busy={busy} onClose={() => setSelected(null)} onDecide={decide} onMoveToPending={moveToPending} />
     </View>
   );
 }

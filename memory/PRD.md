@@ -79,6 +79,15 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
   - iPhone HEIC photos are converted to JPEG on the server.
   - Deleting an image or sound now needs two taps; before, one tap on an image tile could delete it.
 
+## Implemented (2026-11-29, payment robustness)
+- **Payment window:** now 60 minutes. Once the countdown ends, the "Saya sudah bayar" button stays enabled and an expired message is shown instead.
+- **Backend:** a waiting tip can move to pending however old it is, and stale ones are left for the admin to reject.
+- **Paid confirmation:**
+  - The request times out after 15 seconds.
+  - On a network error or timeout, an inline retry message appears with no alert popup, and the button comes back as "Coba lagi".
+  - Extra clicks while a request is running are ignored, and repeating the request on the server is safe.
+- **Admin:** new "Belum klaim" filter in the inbox. "Pindah ke Verifikasi" moves a waiting tip to pending through `POST /api/admin/tips/{id}/move-to-pending`, and the reject button needs two taps.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

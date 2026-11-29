@@ -7,8 +7,8 @@ import { rp, type Tip } from "@/src/api";
 import { Button } from "@/src/components/ui";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
 
-export function TipSheet({ tip, onClose, onDecide, busy }: {
-  tip: Tip | null; onClose: () => void; onDecide: (approve: boolean) => void; busy: boolean;
+export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending }: {
+  tip: Tip | null; onClose: () => void; onDecide: (approve: boolean) => void; busy: boolean; onMoveToPending?: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -30,11 +30,16 @@ export function TipSheet({ tip, onClose, onDecide, busy }: {
           </View>
           <View style={styles.box}>
             <Row label="Pengirim" value={tip.name} />
-            <Row label="Waktu klaim" value={new Date(tip.claimed_at || tip.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} />
+            <Row label={tip.claimed_at ? "Waktu klaim" : "QRIS dibuat"} value={new Date(tip.claimed_at || tip.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} />
             <Row label="Status" value={STATUS[tip.status]} />
             {tip.message ? <Text style={styles.msg}>“{tip.message}”</Text> : null}
           </View>
-          {tip.status === "pending" || tip.status === "waiting" ? (
+          {tip.status === "waiting" && onMoveToPending ? (
+            <View style={styles.actions}>
+              <Button label={confirmReject ? "Yakin tolak?" : "Tolak"} variant="danger" icon="x" onPress={() => (confirmReject ? onDecide(false) : setConfirmReject(true))} disabled={busy} style={{ flex: 1 }} testID="tip-reject-button" />
+              <Button label="Pindah ke Verifikasi" icon="inbox" onPress={onMoveToPending} loading={busy} style={{ flex: 1.6 }} testID="tip-move-to-pending-button" />
+            </View>
+          ) : tip.status === "pending" || tip.status === "waiting" ? (
             <View style={styles.actions}>
               <Button label={confirmReject ? "Yakin tolak?" : "Tolak"} variant="danger" icon="x" onPress={() => (confirmReject ? onDecide(false) : setConfirmReject(true))} disabled={busy} style={{ flex: 1 }} testID="tip-reject-button" />
               <Button label="Setujui" icon="check" onPress={() => onDecide(true)} loading={busy} style={{ flex: 1.4 }} testID="tip-approve-button" />
