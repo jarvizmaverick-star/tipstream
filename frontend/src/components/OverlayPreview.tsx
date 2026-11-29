@@ -18,8 +18,8 @@ export function AlertPreview({ cfg, tick }: { cfg: AlertConfig; tick: number }) 
   return (
     <Animated.View key={`${tick}-${cfg.animation}`} entering={entering} testID="alert-preview" style={{ alignItems: "center", gap: 6 }}>
       {cfg.image_id ? <Image source={{ uri: mediaUrl(cfg.image_id) }} style={{ width: Math.min(64, cfg.image_size * 0.3), height: Math.min(64, cfg.image_size * 0.3) }} contentFit="contain" autoplay testID="alert-preview-image" /> : null}
-      <LinearGradient colors={[safe(cfg.bg_from, "#000000"), safe(cfg.bg_to, "#333333")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-        style={[styles.alert, { borderRadius: Math.min(cfg.radius, 40) * 0.6 }]}>
+      <LinearGradient colors={cfg.show_bg === false ? ["transparent", "transparent"] : [safe(cfg.bg_from, "#000000"), safe(cfg.bg_to, "#333333")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={[styles.alert, { borderRadius: Math.min(cfg.radius, 40) * 0.6 }, cfg.show_bg === false && styles.noBg]} testID="alert-preview-box">
         <Text style={[styles.amt, { color: safe(cfg.accent_color, "#FFFFFF") }]}>{rp(sample.amount)}</Text>
         <Text style={[styles.ttl, { color: safe(cfg.text_color, "#FFFFFF") }]}>
           {parts.map((p, i) => p === "{name}" ? <Text key={i} style={{ fontWeight: "800" }}>{sample.name}</Text>
@@ -99,9 +99,10 @@ export function QrPreview({ cfg, qrUri }: { cfg: QrConfig; qrUri: string }) {
 
 const useStyles = makeStyles((c) => ({
   alert: { paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", minWidth: 200, maxWidth: 300, borderWidth: 1, borderColor: c.borderStrong },
-  amt: { fontFamily: fonts.display, fontSize: 26, fontWeight: "800" },
-  ttl: { fontFamily: fonts.display, fontSize: 13, marginTop: 4, textAlign: "center" },
-  msg: { fontFamily: fonts.text, fontSize: 11, marginTop: 4, opacity: 0.85, textAlign: "center" },
+  noBg: { borderWidth: 0 },
+  amt: { textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 }, fontFamily: fonts.display, fontSize: 26, fontWeight: "800" },
+  ttl: { textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 }, fontFamily: fonts.display, fontSize: 13, marginTop: 4, textAlign: "center" },
+  msg: { textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 }, fontFamily: fonts.text, fontSize: 11, marginTop: 4, opacity: 0.85, textAlign: "center" },
   goal: { padding: 14, width: 280, borderWidth: 1, borderColor: c.borderStrong },
   row: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   gt: { fontFamily: fonts.display, fontSize: 15, fontWeight: "800", flex: 1 },

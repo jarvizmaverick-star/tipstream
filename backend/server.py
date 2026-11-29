@@ -95,6 +95,7 @@ class AlertConfig(BaseModel):
     animation: Literal["pop", "slide", "fade"] = "pop"
     align_h: Literal["left", "center", "right"] = "center"
     align_v: Literal["top", "center", "bottom"] = "center"
+    show_bg: bool = True
     image_id: str = ""
     image_size: int = Field(160, ge=60, le=600)
     sound_source: Literal["preset", "custom"] = "preset"

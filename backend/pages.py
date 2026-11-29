@@ -219,7 +219,10 @@ function next(){
   if(busy || !queue.length || !cfg) return;
   busy = true; const a = queue.shift(), c = cfg;
   const title = esc(c.template).replace(/\{name\}/g, `<b>${esc(a.name)}</b>`).replace(/\{amount\}/g, rp(a.amount)).replace(/\{message\}/g, esc(a.message));
-  box.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`;
+  const bg = c.show_bg !== false;
+  box.style.background = bg ? `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})` : 'transparent';
+  box.style.border = bg ? '' : 'none'; box.style.boxShadow = bg ? '' : 'none';
+  box.style.textShadow = bg ? '' : '0 2px 12px rgba(0,0,0,.75), 0 0 2px rgba(0,0,0,.9)';
   box.style.color = c.text_color; box.style.borderRadius = c.radius + 'px';
   box.innerHTML = `<div class="amt" style="color:${c.accent_color}">${rp(a.amount)}</div><div class="ttl">${title}</div>` +
     (c.show_message && a.message && !c.template.includes('{message}') ? `<div class="msg">“${esc(a.message)}”</div>` : '');

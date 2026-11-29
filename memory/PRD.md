@@ -68,6 +68,10 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - **Alert sound:** pick one of 7 built-in sounds (Milky, Bubble, Chime, Koin, Sparkle, Soft Bell, Pop) or upload your own MP3, WAV, OGG or M4A (max 5 MB). Each can be played from the app, and volume is adjustable.
 - **Media files:** the server checks the actual file contents and rejects other types. Files are public at `/api/media/{id}`, kept in a memory cache, and removed by soft delete.
 
+## Implemented (2026-11-29, alert background)
+- Tip alert box can be set "Dengan background" (gradient) or "Tanpa background".
+- Without a background, the box is transparent with no border or shadow, and the text gets a soft shadow so it stays readable on stream.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

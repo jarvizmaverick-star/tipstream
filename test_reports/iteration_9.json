@@ -1,0 +1,24 @@
+{
+  "summary": "Iteration 9: tested the tip alert background on/off option (AlertConfig.show_bg). Backend: 7/7 pytest tests pass. They cover default true, PUT false persisting without changing other alert fields, the overlay data config, a missing key falling back to true, 422 on a non-boolean value, and auth being required. Overlay page /api/overlay/alert: with show_bg=false, #box has no background image, a transparent background colour, no border, no box-shadow, and the dual text-shadow is applied. With show_bg=true, the gradient (135deg #1A1A1A to #3A3A3A), border and shadow come back. App (375x667): alert-bg-on/alert-bg-off render in the Desain card. OFF hides alert-bg-from/alert-bg-to and shows the hint. The live preview alert-preview-box turns transparent with border 0. Saving with overlay-save-button persists the value, and it survives a page reload. Switching ON brings the gradient fields and gradient preview back, and the save persists true. No deprecated Expo packages were found in the reviewed files.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Overlay > Tip Alert > Desain", "issues": ["Segmented buttons alert-bg-on/alert-bg-off are 36px tall, below the 44px touch-target minimum. This matches the existing seg style used elsewhere."]}],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter9_alert_show_bg.py", "/app/test_reports/pytest/pytest_iter9.xml"],
+  "action_items": ["Optional: raise segItem minHeight to 44 for touch targets."],
+  "critical_code_review_comments": [
+    "pages.py next(): when show_bg=false, border-radius is still applied, which has no visible effect. Harmless.",
+    "OverlayPreview: with show_bg=false, LinearGradient still renders with transparent colours instead of a plain View. Works, but it is a little wasteful.",
+    "The ColorField testID is applied to the inner TextInput as `${testID}-input`, so automation should use alert-bg-from-input / alert-bg-to-input."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter9_alert_show_bg.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created 2 is_test tips via POST /api/admin/overlay/test (ids c138ec75-588a-45f9-a429-ee66fb128ab5, be1ac0bc-c78e-4710-a481-038625a40629). There is no tip delete endpoint, and is_test tips may stay per the request. The alert settings were restored to their original values with show_bg=true.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin JWT: python /app/backend/tests/iter8_setup.py token. pytest.ini enables xdist with loadscope, so pass -n 0 for ordered runs. Overlay key: K1y0LhQ-GQu4E_PL. Use the /overlay route with localStorage admin_token = JSON.stringify(token).",
+  "rca_of_issue": ""
+}

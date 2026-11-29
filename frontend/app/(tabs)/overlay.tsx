@@ -180,8 +180,22 @@ export default function OverlayEditor() {
             </ScrollView>
             <SectionLabel>Desain</SectionLabel>
             <Card>
-              <ColorField label="Gradient awal" value={alert.bg_from} onChange={(v) => setA({ bg_from: v })} testID="alert-bg-from" />
-              <ColorField label="Gradient akhir" value={alert.bg_to} onChange={(v) => setA({ bg_to: v })} testID="alert-bg-to" />
+              <Text style={styles.fieldLabel}>Latar kotak alert</Text>
+              <View style={[styles.seg, { marginTop: 8, marginBottom: 16 }]}>
+                {([true, false] as const).map((on) => (
+                  <PressableScale key={String(on)} testID={`alert-bg-${on ? "on" : "off"}`} onPress={() => setA({ show_bg: on })} style={[styles.segItem, (alert.show_bg !== false) === on && styles.segOn]}>
+                    <Text style={[styles.segText, (alert.show_bg !== false) === on && styles.segTextOn]}>{on ? "Dengan background" : "Tanpa background"}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+              {alert.show_bg !== false ? (
+                <>
+                  <ColorField label="Gradient awal" value={alert.bg_from} onChange={(v) => setA({ bg_from: v })} testID="alert-bg-from" />
+                  <ColorField label="Gradient akhir" value={alert.bg_to} onChange={(v) => setA({ bg_to: v })} testID="alert-bg-to" />
+                </>
+              ) : (
+                <Text style={[styles.hint, { marginBottom: 16 }]}>Teks tampil langsung di atas stream dengan bayangan halus agar tetap terbaca.</Text>
+              )}
               <ColorField label="Warna teks" value={alert.text_color} onChange={(v) => setA({ text_color: v })} testID="alert-text-color" />
               <ColorField label="Warna nominal" value={alert.accent_color} onChange={(v) => setA({ accent_color: v })} testID="alert-accent-color" />
               <Stepper label="Sudut" unit="px" value={alert.radius} min={0} max={48} step={4} onChange={(v) => setA({ radius: v })} testID="alert-radius" />
@@ -323,7 +337,7 @@ const useStyles = makeStyles((c) => ({
   header: { paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.divider },
   title: { color: c.onSurface, fontFamily: fonts.display, fontSize: 30, fontWeight: "800", letterSpacing: -0.6 },
   seg: { flexDirection: "row", backgroundColor: c.surfaceSecondary, borderRadius: 999, padding: 4, marginTop: 12, borderWidth: 1, borderColor: c.border },
-  segItem: { flex: 1, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  segItem: { flex: 1, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   segOn: { backgroundColor: c.brandPrimary },
   segText: { color: c.muted, fontFamily: fonts.display, fontSize: 14, fontWeight: "700" },
   segTextOn: { color: c.onBrandPrimary },

@@ -43,7 +43,7 @@ export type AlertConfig = {
   bg_from: string; bg_to: string; text_color: string; accent_color: string; radius: number;
   animation: "pop" | "slide" | "fade";
   align_h: "left" | "center" | "right"; align_v: "top" | "center" | "bottom";
-  image_id: string; image_size: number; sound_source: "preset" | "custom"; sound_preset: string; sound_id: string;
+  show_bg: boolean; image_id: string; image_size: number; sound_source: "preset" | "custom"; sound_preset: string; sound_id: string;
 };
 
 export type GoalConfig = {

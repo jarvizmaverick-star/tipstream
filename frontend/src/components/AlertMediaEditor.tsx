@@ -201,7 +201,7 @@ const useStyles = makeStyles((c) => ({
   delDot: { width: 24, height: 24, borderRadius: 999, backgroundColor: c.scrim, alignItems: "center", justifyContent: "center" },
   hint: { color: c.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 17, marginTop: 8 },
   seg: { flexDirection: "row", backgroundColor: c.surface, borderRadius: 999, padding: 4, borderWidth: 1, borderColor: c.border, marginTop: 4 },
-  segItem: { flex: 1, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  segItem: { flex: 1, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   segOn: { backgroundColor: c.brandPrimary },
   segText: { color: c.muted, fontFamily: fonts.display, fontSize: 13, fontWeight: "700" },
   segTextOn: { color: c.onBrandPrimary },
