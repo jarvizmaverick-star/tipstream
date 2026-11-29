@@ -8,7 +8,7 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-nati
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, BASE, overlayUrl, tipLink, type AlertConfig, type GoalConfig, type Milestone, type QrConfig, type Settings, type Stats } from "@/src/api";
+import { api, BASE, overlayUrl, tipLink, type AlertConfig, type GoalConfig, type Links, type Milestone, type QrConfig, type Settings, type Stats } from "@/src/api";
 import { AlertMediaEditor } from "@/src/components/AlertMediaEditor";
 import { ColorWheelSheet } from "@/src/components/ColorWheelSheet";
 import { AlertPreview, GoalPreview, QrPreview } from "@/src/components/OverlayPreview";
@@ -43,6 +43,7 @@ export default function OverlayEditor() {
   const [saving, setSaving] = useState(false);
 
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("/admin/settings") });
+  const links = useQuery({ queryKey: ["links", settings.data?.overlay_key], queryFn: () => api<Links>("/admin/links"), enabled: !!settings.data });
   const stats = useQuery({ queryKey: ["stats"], queryFn: () => api<Stats>("/admin/stats"), refetchInterval: 5000 });
 
   useEffect(() => {
@@ -65,8 +66,8 @@ export default function OverlayEditor() {
     if (amt >= goal.target) { toast("Tidak ada nominal kosong di bawah target", "err"); return; }
     setG({ milestones: [...goal.milestones, { amount: amt, label: "" }] });
   };
-  const qrUri = `${BASE}/api/qr?scale=8&data=${encodeURIComponent(tipLink())}&dark=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_dark) ? qr.qr_dark : "#000000")}&light=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_light) ? qr.qr_light : "#FFFFFF")}`;
-  const url = overlayUrl(tab, settings.data.overlay_key);
+  const qrUri = `${BASE}/api/qr?scale=8&data=${encodeURIComponent(links.data?.tip_url ?? tipLink())}&dark=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_dark) ? qr.qr_dark : "#000000")}&light=${encodeURIComponent(/^#[0-9a-f]{6}$/i.test(qr.qr_light) ? qr.qr_light : "#FFFFFF")}`;
+  const url = (tab === "alert" ? links.data?.alert_url : tab === "goal" ? links.data?.goal_url : links.data?.qr_url) ?? overlayUrl(tab, settings.data.overlay_key);
   const cur = tab === "alert" ? alert : tab === "goal" ? goal : qr;
   const setAlign = (p: { align_h?: Align["h"]; align_v?: Align["v"] }) => (tab === "alert" ? setA(p) : tab === "goal" ? setG(p) : setQ(p));
   const alignSection = (
@@ -134,7 +135,7 @@ export default function OverlayEditor() {
       <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={[styles.scroll, { paddingBottom: bottomChrome + 24 }]} keyboardShouldPersistTaps="handled">
         <Card style={styles.urlCard}>
           <Text style={styles.urlLabel}>URL untuk TikTok Live Studio</Text>
-          <Text style={styles.url} numberOfLines={2} testID="overlay-url-text">{url}</Text>
+          <Text style={styles.url} selectable testID="overlay-url-text">{url}</Text>
           <Text style={styles.hint}>Live Studio → Add Source → Link → tempel URL. Ukuran 1920×1080, background transparan.</Text>
           <View style={styles.rowGap}>
             <Button label="Salin URL" icon="copy" onPress={copy} style={{ flex: 1 }} testID="overlay-copy-url-button" />

@@ -97,6 +97,12 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Tip alert "Animasi saat tampil (idle)": Diam, Melayang, Denyut, Mantul, Getar, Goyang, Ayun, Bersinar.
 - The idle animation starts after the entrance animation and loops until the alert hides. It is shown both on the overlay and in the app preview.
 
+## Implemented (2026-11-29, always-on tip page)
+- Confirmed the production tip page (https://tipstream-1.emergent.host/api/tip) is served by the K8s backend and doesn't depend on the app, Expo Go or the preview.
+- New `GET /api/admin/links`: tip and overlay links are built from the host that serves them.
+- Settings shows a status pill: green "Aktif 24/7" in production, a warning on preview links.
+- Overlay URLs are no longer cut off.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

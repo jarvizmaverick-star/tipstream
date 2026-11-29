@@ -15,7 +15,7 @@ import bcrypt
 import jwt
 import segno
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -318,6 +318,25 @@ async def me(_=Depends(require_admin)):
 
 
 # ---------------- Admin ----------------
+def public_base(request: Request) -> str:
+    h = request.headers
+    proto = (h.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    host = (h.get("x-forwarded-host") or h.get("host") or request.url.netloc).split(",")[0].strip()
+    if not host.startswith(("localhost", "127.", "0.0.0.0")):
+        proto = "https"
+    return f"{proto}://{host}"
+
+
+@api.get("/admin/links")
+async def admin_links(request: Request, _=Depends(require_admin)):
+    s = await get_settings()
+    base = public_base(request)
+    k = s.overlay_key
+    return {"base": base, "tip_url": f"{base}/api/tip", "alert_url": f"{base}/api/overlay/alert?key={k}",
+            "goal_url": f"{base}/api/overlay/goal?key={k}", "qr_url": f"{base}/api/overlay/qr?key={k}",
+            "is_preview": "preview.emergentagent.com" in base}
+
+
 @api.get("/admin/settings", response_model=Settings)
 async def admin_settings(_=Depends(require_admin)):
     return await get_settings()

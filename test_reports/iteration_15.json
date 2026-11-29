@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 15: tested the server-built links feature and that the tip page works without the admin app. Backend: 9/9 pytest pass. GET /api/admin/links returns base/tip_url/alert_url/goal_url/qr_url/is_preview, built from X-Forwarded-Host with https and the correct overlay_key. Without a token or with a bad token it returns 401. is_preview=true on the preview host. All 4 returned URLs return 200 text/html. Public /api/tip, /api/public/profile, POST /api/public/tips, GET /api/public/tips/{id} and POST /paid all work with no auth. Production READ-ONLY: GET https://tipstream-1.emergent.host/api/tip (200 html) and /api/public/profile (200); nothing was POSTed to production. Frontend (390x844): on Pengaturan, tip-link-text equals links.tip_url, the tip-link-status pill shows the preview warning, tip-link-qr loads (naturalWidth 410), Salin Link copies the exact URL and the toast shows. On Overlay, the alert/goal/qr tabs each show the matching URL with the correct key, and copy works. No page errors. No deprecated Expo packages in the reviewed files.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Overlay", "issues": ["overlay-url-text uses numberOfLines={2}, so the ?key=... part is cut off on mobile. The user cannot see which key will be copied. Copy still works correctly."]}],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter15_admin_links.py", "/app/test_reports/pytest/pytest_iter15.xml"],
+  "action_items": [
+    "Optional: tell the user to share the link from the published app (tipstream-1.emergent.host). Expo Go and the preview build use EXPO_PUBLIC_BACKEND_URL (preview), so they will always show preview links and the warning pill.",
+    "Optional: is_preview is false for localhost and other hosts, so the green 'Aktif 24/7' pill also appears when the app is reached via localhost. Consider checking for the production host explicitly."
+  ],
+  "critical_code_review_comments": [
+    "public_base() trusts X-Forwarded-Host/Host from the client. A forged header changes the links in the response. The endpoint is admin-only and the value is only echoed back, so the risk is low.",
+    "The links query key includes overlay_key, so regenerating the key refetches links correctly. The fallback tipLink()/overlayUrl() covers the loading state."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter15_admin_links.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Preview only: created TEST_L_* tips via POST /api/public/tips and deleted each one by id (the one left over from my first failed run, e0a77f9a..., was deleted manually). No TEST_L_ tips remain. Settings were not changed. Nothing was written to production.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin token in /tmp/tok (raw JWT). For UI, set localStorage admin_token=JSON.stringify(token) and then go to /settings or /overlay. POST /api/public/tips returns {tip:{id,...}, qr, merchant, expires_at}. GET /api/public/tips/{id} returns only {status}. The pytest.ini uses xdist (-n)."
+}

@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, Share, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, BASE, clearToken, getToken, tipLink, type MessageConfig, type Settings } from "@/src/api";
+import { api, BASE, clearToken, getToken, tipLink, type Links, type MessageConfig, type Settings } from "@/src/api";
 import { Button, Card, Field, SectionLabel, Toggle, useToast } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { feedback } from "@/src/sound";
@@ -60,7 +60,8 @@ export default function SettingsScreen() {
     } catch (e: any) { toast(e.message, "err"); } finally { setSavingMsg(false); }
   };
 
-  const link = tipLink();
+  const links = useQuery({ queryKey: ["links", settings.data?.overlay_key], queryFn: () => api<Links>("/admin/links"), enabled: !!settings.data });
+  const link = links.data?.tip_url ?? tipLink();
 
   const saveProfile = async () => {
     setSavingProfile(true);
@@ -138,6 +139,12 @@ export default function SettingsScreen() {
             <Image source={{ uri: `${BASE}/api/qr?data=${encodeURIComponent(link)}&scale=10` }} style={styles.qr} contentFit="contain" testID="tip-link-qr" />
           </View>
           <Text style={styles.link} numberOfLines={2} testID="tip-link-text">{link}</Text>
+          {links.data ? (
+            <View style={[styles.statusPill, links.data.is_preview && styles.statusWarn]} testID="tip-link-status">
+              <Feather name={links.data.is_preview ? "alert-triangle" : "check-circle"} size={14} color={links.data.is_preview ? colors.warning : colors.onSuccess} />
+              <Text style={styles.statusT}>{links.data.is_preview ? "Link preview — bisa mati. Bagikan link dari app yang sudah di-Publish." : "Aktif 24/7 di server · tidak butuh app/Expo Go menyala"}</Text>
+            </View>
+          ) : null}
           <Text style={styles.hint}>Tampilkan QR ini di live atau bagikan link ke audiens. Halaman tip berdiri sendiri: audiens tetap bisa kirim tip walau kamu tidak sedang live atau aplikasi ditutup. Tip masuk ke Kotak Verifikasi dan bisa kamu cek nanti.</Text>
           <View style={styles.row}>
             <Button label="Salin Link" icon="copy" onPress={async () => { await Clipboard.setStringAsync(link); feedback("success", "success"); toast("Link tipping disalin"); }} style={{ flex: 1 }} testID="copy-tip-link-button" />
@@ -236,6 +243,9 @@ const useStyles = makeStyles((c) => ({
   qrisRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   qrisIcon: { width: 44, height: 44, borderRadius: 999, backgroundColor: c.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   qrisOk: { backgroundColor: c.success },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: c.surface, borderRadius: 999, borderWidth: 1, borderColor: c.success, paddingHorizontal: 12, paddingVertical: 6 },
+  statusWarn: { borderColor: c.warning, borderRadius: 12 },
+  statusT: { color: c.onSurfaceSecondary, fontFamily: fonts.text, fontSize: 12, flexShrink: 1 },
   qrisErr: { flexDirection: "row", gap: 8, alignItems: "flex-start", marginTop: 12, backgroundColor: c.surface, borderRadius: 12, borderWidth: 1, borderColor: c.error, padding: 12 },
   qrisErrT: { color: c.errorText, fontFamily: fonts.text, fontSize: 13, flex: 1, lineHeight: 18 },
   manualToggle: { minHeight: 44, justifyContent: "center" },

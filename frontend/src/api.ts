@@ -76,6 +76,8 @@ export type Stats = { pending: number; today_total: number; today_count: number;
 export type MediaItem = { id: string; kind: "image" | "audio"; name: string; content_type: string; size: number; created_at: string };
 export const mediaUrl = (id: string) => `${BASE}/api/media/${id}`;
 
+export type Links = { base: string; tip_url: string; alert_url: string; goal_url: string; qr_url: string; is_preview: boolean };
+
 export const tipLink = () => `${BASE}/api/tip`;
 export const overlayUrl = (kind: "alert" | "goal" | "qr", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;
 
