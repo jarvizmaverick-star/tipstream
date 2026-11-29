@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 13: tested hard-delete of history tips. Backend 6/6 pytest passed (run serially with -n0). DELETE /api/admin/tips/{id} returns 200 {ok:true}; an unknown id returns 404 'Tip tidak ditemukan'; no token or a bad token returns 401. After a delete, the tip is gone from /admin/history. Month count and total, the rejected count in /admin/history/months, /admin/stats today_total/today_count and goal_current all drop by the exact amount. A second delete returns 404 and the public status endpoint returns 404. Approve, reject and move-to-pending still work. UI (390x844): tapping history-item opens a sheet with tip-sheet-close and tip-delete-button. The first tap changes the label to 'Yakin hapus?' and sends no request. The second tap sends one DELETE, shows the toast 'Transaksi dihapus dari riwayat', closes the sheet and removes the item. The month column changed from Rp 2,0jt/17 tip to Rp 1,9jt/16 tip, and history-summary dropped by exactly Rp 2.222. The confirm state resets when another tip is opened and when the same tip is reopened after closing via the backdrop. With a mocked 404, an error toast shows and the sheet stays open. Inbox regression: the pending tip sheet has no delete button, and approving works and closes the sheet. All TEST_DEL_ data was cleaned up (0 left).",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "DELETE /api/admin/tips/{id}", "issue": "Deletes tips in any status, including waiting, pending and is_test. The UI only offers delete for approved/rejected tips, so there is no impact today. Consider restricting it to approved/rejected for safety."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "History TipSheet", "issues": [
+        "The sheet shows no date, only the time. That time ('Waktu klaim' 18.13.06) uses device-local toLocaleTimeString, while the list shows WIB (01.13 WIB), so the same tip shows two different times on a UTC device. The user is deleting specific production entries, so showing the date and time in WIB in the sheet would help them confirm the right tip. Reference: /app/frontend/src/components/TipSheet.tsx:35",
+        "On a delete error such as 404 (tip already deleted elsewhere), the list is not refetched, so a stale item stays visible. Consider invalidating the history queries on 404 too. Reference: /app/frontend/app/(tabs)/history.tsx:44"
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter13_delete_tip.py", "/app/backend/tests/iter13_ui_setup.py", "/app/test_reports/pytest/iter13.xml"],
+  "action_items": [
+    "Optional: show the date and time in WIB in TipSheet so the user can identify the correct entry before deleting.",
+    "Optional: on a delete 404, invalidate the history/history-months queries and close the sheet.",
+    "Optional: restrict the DELETE endpoint to approved/rejected tips."
+  ],
+  "critical_code_review_comments": [
+    "The delete implementation is clean. Confirm state resets via the lastId comparison and query invalidation covers history, history-months, stats and tips.",
+    "Running the pytest suite under xdist (parallel) can make the count-delta assertions flaky, because other tests approve tips at the same time. Run test_iter13_delete_tip.py with -n0."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter13_delete_tip.py", "/app/backend/tests/iter13_ui_setup.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_DEL_* tips only, deleted by id afterwards. 0 remain. No existing data was touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin JWT is signed with JWT_SECRET (the PIN was changed). The frontend env key is EXPO_PUBLIC_BACKEND_URL. Use iter13_ui_setup.py to create TEST_DEL tips (output includes the token); 'cleanup <ids>' deletes them."
+}

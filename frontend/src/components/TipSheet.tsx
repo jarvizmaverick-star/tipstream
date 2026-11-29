@@ -7,15 +7,17 @@ import { rp, type Tip } from "@/src/api";
 import { Button } from "@/src/components/ui";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
 
-export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending }: {
+export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending, onDelete }: {
   tip: Tip | null; onClose: () => void; onDecide: (approve: boolean) => void; busy: boolean; onMoveToPending?: () => void;
+  onDelete?: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [confirmReject, setConfirmReject] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [lastId, setLastId] = useState<string | null>(null);
-  if ((tip?.id ?? null) !== lastId) { setLastId(tip?.id ?? null); setConfirmReject(false); }
+  if ((tip?.id ?? null) !== lastId) { setLastId(tip?.id ?? null); setConfirmReject(false); setConfirmDelete(false); }
   return (
     <Modal visible={!!tip} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} testID="tip-sheet-backdrop" />
@@ -30,7 +32,7 @@ export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending }: {
           </View>
           <View style={styles.box}>
             <Row label="Pengirim" value={tip.name} />
-            <Row label={tip.claimed_at ? "Waktu klaim" : "QRIS dibuat"} value={new Date(tip.claimed_at || tip.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} />
+            <Row label={tip.claimed_at ? "Waktu klaim" : "QRIS dibuat"} value={wibLabel(tip.claimed_at || tip.created_at)} />
             <Row label="Status" value={STATUS[tip.status]} />
             {tip.message ? <Text style={styles.msg}>“{tip.message}”</Text> : null}
           </View>
@@ -44,6 +46,12 @@ export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending }: {
               <Button label={confirmReject ? "Yakin tolak?" : "Tolak"} variant="danger" icon="x" onPress={() => (confirmReject ? onDecide(false) : setConfirmReject(true))} disabled={busy} style={{ flex: 1 }} testID="tip-reject-button" />
               <Button label="Setujui" icon="check" onPress={() => onDecide(true)} loading={busy} style={{ flex: 1.4 }} testID="tip-approve-button" />
             </View>
+          ) : onDelete ? (
+            <View style={styles.actions}>
+              <Button label="Tutup" variant="ghost" onPress={onClose} style={{ flex: 1 }} testID="tip-sheet-close" />
+              <Button label={confirmDelete ? "Yakin hapus?" : "Hapus"} variant="danger" icon="trash-2" loading={busy}
+                onPress={() => (confirmDelete ? onDelete() : setConfirmDelete(true))} style={{ flex: 1.2 }} testID="tip-delete-button" />
+            </View>
           ) : (
             <Button label="Tutup" variant="ghost" onPress={onClose} testID="tip-sheet-close" />
           )}
@@ -54,6 +62,13 @@ export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending }: {
 }
 
 const STATUS = { waiting: "Belum bayar", pending: "Menunggu verifikasi", approved: "Berhasil", rejected: "Ditolak" } as const;
+
+const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+function wibLabel(iso: string) {
+  const d = new Date(Date.parse(iso) + 7 * 3600 * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCDate()} ${BLN[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${p(d.getUTCHours())}.${p(d.getUTCMinutes())} WIB`;
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   const styles = useStyles();

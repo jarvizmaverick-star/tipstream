@@ -398,6 +398,14 @@ async def reject(tip_id: str, _=Depends(require_admin)):
     return await _decide(tip_id, False)
 
 
+@api.delete("/admin/tips/{tip_id}")
+async def delete_tip(tip_id: str, _=Depends(require_admin)):
+    res = await db.tips.delete_one({"id": tip_id})
+    if not res.deleted_count:
+        raise HTTPException(404, "Tip tidak ditemukan")
+    return {"ok": True}
+
+
 @api.post("/admin/tips/{tip_id}/move-to-pending", response_model=Tip)
 async def move_to_pending(tip_id: str, _=Depends(require_admin)):
     upd = {"status": "pending", "claimed_at": iso(now()), "moved_by_admin": True}

@@ -1,5 +1,5 @@
 import Feather from "@react-native-vector-icons/feather";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, rp, rpShort, type MonthDetail, type MonthRow, type Tip } from "@/src/api";
 import { TipSheet } from "@/src/components/TipSheet";
-import { Chip, PressableScale } from "@/src/components/ui";
+import { Chip, PressableScale, useToast } from "@/src/components/ui";
+import { feedback } from "@/src/sound";
 import { usesNativeTabs } from "@/src/navigation";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
 
@@ -25,6 +26,29 @@ export default function History() {
   const [status, setStatus] = useState<"approved" | "rejected">("approved");
   const [selected, setSelected] = useState<Tip | null>(null);
 
+  const [deleting, setDeleting] = useState(false);
+  const toast = useToast();
+  const qc = useQueryClient();
+  const removeTip = async () => {
+    if (!selected) return;
+    setDeleting(true);
+    try {
+      await api(`/admin/tips/${selected.id}`, { method: "DELETE" });
+      feedback("toggle_off", "medium");
+      toast("Transaksi dihapus dari riwayat");
+      setSelected(null);
+      qc.invalidateQueries({ queryKey: ["history"] });
+      qc.invalidateQueries({ queryKey: ["history-months"] });
+      qc.invalidateQueries({ queryKey: ["stats"] });
+      qc.invalidateQueries({ queryKey: ["tips"] });
+    } catch (e: any) {
+      toast(e.message, "err");
+      qc.invalidateQueries({ queryKey: ["history"] });
+      qc.invalidateQueries({ queryKey: ["history-months"] });
+    } finally {
+      setDeleting(false);
+    }
+  };
   const months = useQuery({ queryKey: ["history-months"], queryFn: () => api<MonthRow[]>("/admin/history/months"), refetchInterval: 15000 });
   const active = month ?? months.data?.[0]?.month ?? null;
   const detail = useQuery({
@@ -102,7 +126,7 @@ export default function History() {
           )}
         />
       )}
-      <TipSheet tip={selected} busy={false} onClose={() => setSelected(null)} onDecide={() => setSelected(null)} />
+      <TipSheet tip={selected} busy={deleting} onClose={() => setSelected(null)} onDecide={() => setSelected(null)} onDelete={removeTip} />
     </View>
   );
 }

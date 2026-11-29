@@ -88,6 +88,11 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
   - Extra clicks while a request is running are ignored, and repeating the request on the server is safe.
 - **Admin:** new "Belum klaim" filter in the inbox. "Pindah ke Verifikasi" moves a waiting tip to pending through `POST /api/admin/tips/{id}/move-to-pending`, and the reject button needs two taps.
 
+## Implemented (2026-11-29, delete history)
+- **Hapus** button in the Riwayat tip sheet: two taps to confirm, then a hard delete through `DELETE /api/admin/tips/{id}`. Totals, goal and stats recalculate.
+- The tip sheet now shows date and time in WIB.
+- The user asked to delete 3 production entries (Budi, test_viewer, mape). These must be deleted by the user in the published app after redeploying, since there is no access to production data.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.
