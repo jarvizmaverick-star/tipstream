@@ -18,6 +18,11 @@ import { feedback } from "@/src/sound";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
 
 const BG = "https://images.unsplash.com/photo-1635776062360-af423602aff3?crop=entropy&cs=srgb&fm=jpg&q=80&w=900";
+const IDLE_ANIMS = [
+  { key: "none", label: "Diam" }, { key: "float", label: "Melayang" }, { key: "pulse", label: "Denyut" },
+  { key: "bounce", label: "Mantul" }, { key: "shake", label: "Getar" }, { key: "wiggle", label: "Goyang" },
+  { key: "swing", label: "Ayun" }, { key: "glow", label: "Bersinar" },
+] as const;
 const PALETTE = ["#000000", "#0A0A0A", "#1A1A1A", "#333333", "#5C5C5C", "#8A8A8A", "#BDBDBD", "#E8E8E8", "#FFFFFF"];
 
 export default function OverlayEditor() {
@@ -178,6 +183,13 @@ export default function OverlayEditor() {
                 <Chip key={a} label={a === "pop" ? "Pop" : a === "slide" ? "Slide Up" : "Fade"} active={alert.animation === a} onPress={() => { setA({ animation: a }); setTick((t) => t + 1); }} testID={`alert-anim-${a}`} />
               ))}
             </ScrollView>
+            <SectionLabel>Animasi saat tampil (idle)</SectionLabel>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {IDLE_ANIMS.map((a) => (
+                <Chip key={a.key} label={a.label} active={(alert.idle_anim ?? "none") === a.key} onPress={() => { setA({ idle_anim: a.key }); setTick((t) => t + 1); }} testID={`alert-idle-${a.key}`} />
+              ))}
+            </ScrollView>
+            <Text style={[styles.hint, { marginTop: 8 }]}>Bergerak terus selama alert tampil ({alert.duration} detik), setelah animasi masuk selesai.</Text>
             <SectionLabel>Desain</SectionLabel>
             <Card>
               <Text style={styles.fieldLabel}>Latar kotak alert</Text>

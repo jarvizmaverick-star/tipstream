@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect } from "react";
 import { Text, View } from "react-native";
-import Animated, { cancelAnimation, FadeIn, FadeOut, SlideInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
+import Animated, { withDelay, cancelAnimation, FadeIn, FadeOut, SlideInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
 
 import type { AlertConfig, GoalConfig, QrConfig } from "@/src/api";
 import { mediaUrl, rp } from "@/src/api";
@@ -16,7 +16,8 @@ export function AlertPreview({ cfg, tick }: { cfg: AlertConfig; tick: number }) 
   const parts = cfg.template.split(/(\{name\}|\{amount\}|\{message\})/g);
   const entering = cfg.animation === "pop" ? ZoomIn.springify().damping(12) : cfg.animation === "slide" ? SlideInDown.duration(400) : FadeIn.duration(400);
   return (
-    <Animated.View key={`${tick}-${cfg.animation}`} entering={entering} testID="alert-preview" style={{ alignItems: "center", gap: 6 }}>
+    <Animated.View key={`${tick}-${cfg.animation}`} entering={entering} testID="alert-preview">
+    <IdleWrap kind={cfg.idle_anim ?? "none"} tick={tick}>
       {cfg.image_id ? <Image source={{ uri: mediaUrl(cfg.image_id) }} style={{ width: Math.min(64, cfg.image_size * 0.3), height: Math.min(64, cfg.image_size * 0.3) }} contentFit="contain" autoplay testID="alert-preview-image" /> : null}
       <LinearGradient colors={cfg.show_bg === false ? ["transparent", "transparent"] : [safe(cfg.bg_from, "#000000"), safe(cfg.bg_to, "#333333")]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={[styles.alert, { borderRadius: Math.min(cfg.radius, 40) * 0.6 }, cfg.show_bg === false && styles.noBg]} testID="alert-preview-box">
@@ -27,8 +28,38 @@ export function AlertPreview({ cfg, tick }: { cfg: AlertConfig; tick: number }) 
         </Text>
         {cfg.show_message ? <Text style={[styles.msg, { color: safe(cfg.text_color, "#FFFFFF") }]}>“{sample.message}”</Text> : null}
       </LinearGradient>
+    </IdleWrap>
     </Animated.View>
   );
+}
+
+function IdleWrap({ kind, tick, children }: { kind: AlertConfig["idle_anim"]; tick: number; children: React.ReactNode }) {
+  const v = useSharedValue(0);
+  useEffect(() => {
+    cancelAnimation(v);
+    v.set(0);
+    if (kind === "none") return;
+    const dur = { float: 1200, pulse: 800, shake: 90, wiggle: 450, bounce: 350, glow: 900, swing: 650 }[kind];
+    const seq = kind === "shake"
+      ? withSequence(withTiming(1, { duration: dur }), withTiming(-1, { duration: dur }), withTiming(1, { duration: dur }), withTiming(0, { duration: dur }), withTiming(0, { duration: 1200 }))
+      : kind === "wiggle" || kind === "swing"
+        ? withSequence(withTiming(1, { duration: dur }), withTiming(-1, { duration: dur * 2 }), withTiming(0, { duration: dur }))
+        : withSequence(withTiming(1, { duration: dur }), withTiming(0, { duration: dur }));
+    v.set(withDelay(450, withRepeat(seq, -1)));
+  }, [kind, tick, v]);
+  const st = useAnimatedStyle(() => {
+    switch (kind) {
+      case "float": return { transform: [{ translateY: -6 * v.value }] };
+      case "pulse": return { transform: [{ scale: 1 + 0.05 * v.value }] };
+      case "bounce": return { transform: [{ translateY: -10 * v.value }] };
+      case "shake": return { transform: [{ translateX: 5 * v.value }] };
+      case "wiggle": return { transform: [{ rotate: `${2.5 * v.value}deg` }] };
+      case "swing": return { transform: [{ rotate: `${3 * v.value}deg` }] };
+      case "glow": return { shadowColor: "#FFFFFF", shadowOpacity: 0.8 * v.value, shadowRadius: 14 * v.value, shadowOffset: { width: 0, height: 0 } };
+      default: return {};
+    }
+  });
+  return <Animated.View style={[{ alignItems: "center", gap: 6 }, st]} testID="alert-preview-idle">{children}</Animated.View>;
 }
 
 export function GoalPreview({ cfg, current, celebrateTick = 0 }: { cfg: GoalConfig; current: number; celebrateTick?: number }) {

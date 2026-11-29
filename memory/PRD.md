@@ -93,6 +93,10 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - The tip sheet now shows date and time in WIB.
 - The user asked to delete 3 production entries (Budi, test_viewer, mape). These must be deleted by the user in the published app after redeploying, since there is no access to production data.
 
+## Implemented (2026-11-29, idle animation)
+- Tip alert "Animasi saat tampil (idle)": Diam, Melayang, Denyut, Mantul, Getar, Goyang, Ayun, Bersinar.
+- The idle animation starts after the entrance animation and loops until the alert hides. It is shown both on the overlay and in the app preview.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

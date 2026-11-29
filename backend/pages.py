@@ -202,7 +202,22 @@ ALERT_PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>Tip Ale
 <style>
 html,body{margin:0;background:transparent;overflow:hidden;height:100%}
 body{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:32px;font-family:'Plus Jakarta Sans',sans-serif}
-#wrap{opacity:0;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:86vw}
+#wrap{opacity:0;max-width:86vw}
+#idle{display:flex;flex-direction:column;align-items:center;gap:14px}
+.i-float{animation:iFloat 2.4s ease-in-out infinite}
+.i-pulse{animation:iPulse 1.6s ease-in-out infinite}
+.i-shake{animation:iShake 2.2s ease-in-out infinite}
+.i-wiggle{animation:iWiggle 1.8s ease-in-out infinite}
+.i-bounce{animation:iBounce 1.4s cubic-bezier(.3,0,.4,1) infinite}
+.i-swing{animation:iSwing 2.6s ease-in-out infinite;transform-origin:50% 0}
+.i-glow #box,.i-glow #aimg{animation:iGlow 1.8s ease-in-out infinite}
+@keyframes iFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes iPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes iShake{0%,60%,100%{transform:translateX(0)}65%{transform:translateX(-8px)}70%{transform:translateX(8px)}75%{transform:translateX(-6px)}80%{transform:translateX(6px)}85%{transform:translateX(-3px)}90%{transform:translateX(3px)}}
+@keyframes iWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-2.5deg)}75%{transform:rotate(2.5deg)}}
+@keyframes iBounce{0%,100%{transform:translateY(0)}30%{transform:translateY(-18px)}50%{transform:translateY(0)}65%{transform:translateY(-6px)}80%{transform:translateY(0)}}
+@keyframes iSwing{0%,100%{transform:rotate(0)}25%{transform:rotate(3deg)}75%{transform:rotate(-3deg)}}
+@keyframes iGlow{0%,100%{filter:drop-shadow(0 12px 30px rgba(0,0,0,.35)) drop-shadow(0 0 0 rgba(255,255,255,0))}50%{filter:drop-shadow(0 12px 30px rgba(0,0,0,.35)) drop-shadow(0 0 18px rgba(255,255,255,.65))}}
 #aimg{display:none;object-fit:contain;max-height:60vh;filter:drop-shadow(0 12px 30px rgba(0,0,0,.35))}
 #box{max-width:86vw;min-width:320px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
 .amt{font-family:Outfit;font-weight:800;font-size:56px;letter-spacing:-.02em;line-height:1}
@@ -216,7 +231,7 @@ body{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 @keyframes slideIn{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes fadeOut{from{opacity:1}to{opacity:0;transform:scale(.96)}}
-</style></head><body><div id="wrap"><img id="aimg" alt=""><div id="box"></div></div>
+</style></head><body><div id="wrap"><div id="idle"><img id="aimg" alt=""><div id="box"></div></div></div>
 <script>""" + COMMON_JS + r"""
 const key = new URLSearchParams(location.search).get('key');
 const box = document.getElementById('box'), wrap = document.getElementById('wrap'), aimg = document.getElementById('aimg');
@@ -246,10 +261,12 @@ function next(){
   box.innerHTML = `<div class="amt" style="color:${c.accent_color}">${rp(a.amount)}</div><div class="ttl">${title}</div>` +
     (c.show_message && a.message && !c.template.includes('{message}') ? `<div class="msg">“${esc(a.message)}”</div>` : '');
   if(c.image_id){ aimg.src = `/api/media/${c.image_id}`; aimg.style.width = c.image_size + 'px'; aimg.style.display = 'block'; } else { aimg.style.display = 'none'; aimg.removeAttribute('src'); }
+  const idle = document.getElementById('idle'); idle.className = '';
   wrap.className = 'show ' + c.animation;
+  const idleT = setTimeout(() => { if(c.idle_anim && c.idle_anim !== 'none') idle.className = 'i-' + c.idle_anim; }, 480);
   if(c.sound){ const v = Math.max(0.01, Math.min(1, c.volume));
     try{ const au = new Audio(soundSrc(c)); au.volume = v; au.play().catch(() => { tone(523,540,.35,v*.5); tone(784,800,.55,v*.45,.12); }); }catch(e){} }
-  setTimeout(() => { wrap.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);
+  setTimeout(() => { clearTimeout(idleT); wrap.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);
 }
 poll(); setInterval(poll, 2000);
 </script></body></html>"""

@@ -42,6 +42,7 @@ export type AlertConfig = {
   template: string; show_message: boolean; min_amount: number; duration: number; sound: boolean; volume: number;
   bg_from: string; bg_to: string; text_color: string; accent_color: string; radius: number;
   animation: "pop" | "slide" | "fade";
+  idle_anim: "none" | "float" | "pulse" | "shake" | "wiggle" | "bounce" | "glow" | "swing";
   align_h: "left" | "center" | "right"; align_v: "top" | "center" | "bottom";
   show_bg: boolean; image_id: string; image_size: number; sound_source: "preset" | "custom"; sound_preset: string; sound_id: string;
 };

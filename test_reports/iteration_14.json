@@ -1,0 +1,30 @@
+{
+  "summary": "Tested the Tip Alert idle animation feature (idle_anim) end to end. Backend: 17/17 pytest passed. All 8 values save correctly and show up in GET /api/admin/settings and /api/overlay/data/alerts. Invalid values (spin, '', PULSE, 5, null) return 422 and change nothing. Leaving idle_anim out defaults to 'none'. A PUT without auth is rejected. Overlay page (Playwright on the real overlay): #wrap > #idle > (#aimg, #box) structure is correct. After the test alert, #wrap gets 'show slide' and #idle has no class during the entrance (checked at 0 and 0.25s). By 0.75s #idle has 'i-pulse' with animationName iPulse, and it is still running at 8.3s. At 10.5s #wrap='hide'. With glow, #box animationName is iGlow. With none, #idle has no class. With two alerts back to back (float), the second alert starts clean (idle '' then 'i-float' about 400-500ms later). The CSS for float/pulse/shake/wiggle/bounce/swing gives the matching iX keyframes. App UI (375x667): the section 'Animasi saat tampil (idle)' and all 8 chips (Diam/Melayang/Denyut/Mantul/Getar/Goyang/Ayun/Bersinar) render. alert-preview-idle stays still for none, its scale moves between 1 and 1.05 for pulse, opacity drops to about 0.75 for glow, and translateX moves between -5 and 5 for shake. Saving with pulse + pop persisted (confirmed via API), the active chip is kept after reload, and reverting to none + slide via UI saved correctly. Original alert settings were restored exactly (deep-equal check passed, idle_anim='none', animation='slide', duration=10). No deprecated Expo packages were found in the files reviewed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Overlay > Tip Alert", "issues": [
+        "Idle and entrance chips are 36px tall, below the 44px touch-target minimum. This is the existing Chip style, not something new in this change.",
+        "In the app preview, 'Bersinar' (glow) is shown as an opacity dip (to 0.75), while the real overlay uses a white drop-shadow glow. The preview does not quite match the overlay."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter14_idle_anim.py", "/app/test_reports/pytest/iter14_results.xml"],
+  "action_items": [
+    "Optional: make the preview glow look closer to the overlay (e.g. an animated shadow or a white overlay layer instead of an opacity dip).",
+    "Optional: give Chip a minHeight of 44."
+  ],
+  "critical_code_review_comments": [
+    "pages.py:213 '.i-glow #aimg' animates filter, which replaces the base #aimg drop-shadow (0 12px 30px) while the glow runs. The image loses its dark shadow during the glow. Minor visual change.",
+    "pages.py:269 The idle class is not removed when the alert hides (only the pending timer is cleared), so the idle animation keeps running during the 0.4s fade-out. This looks fine, and the next alert resets the class at line 264."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter14_idle_anim.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None created. POST /api/admin/overlay/test was called 6 times; it creates is_test tips, same as earlier iterations. Alert settings were temporarily changed (idle_anim/duration/animation) and restored exactly to the original.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin JWT is signed with JWT_SECRET (do not change the PIN). The alert settings backup used by test_iter14_idle_anim.py is at /tmp/iter14_alert_backup.json; delete it before the next run so it captures fresh settings. pytest.ini uses xdist with --dist loadscope, so module fixtures run on a single worker."
+}

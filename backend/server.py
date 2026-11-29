@@ -93,6 +93,7 @@ class AlertConfig(BaseModel):
     accent_color: Hex = "#FFFFFF"
     radius: int = 24
     animation: Literal["pop", "slide", "fade"] = "pop"
+    idle_anim: Literal["none", "float", "pulse", "shake", "wiggle", "bounce", "glow", "swing"] = "none"
     align_h: Literal["left", "center", "right"] = "center"
     align_v: Literal["top", "center", "bottom"] = "center"
     show_bg: bool = True
