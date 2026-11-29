@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 10: tested the alert image/sound upload fix for native devices. A real device could not be used here, so the test copies the request upload.ts builds byte for byte and the code was reviewed. Backend: 20/20 pytest tests pass. The hand-built multipart body (boundary ----tipstream<hex>, CRLF framing, closing boundary) works on POST /api/admin/media for GIF, PNG, JPG, WAV, MP3, OGG and M4A. Each payload carries a binary tail containing CRLF and '--' sequences. For every format the size matches, the content_type and kind are correct, and GET /api/media/{id} returns bytes identical to the upload. A missing mimeType sent as application/octet-stream is detected from the file content. Unicode filenames are preserved. HEIC (real sample, generated heic, and the mif1 brand) is converted to image/jpeg, the stored file starts with \\xff\\xd8\\xff, and it is served as image/jpeg. txt, html, an empty file and 14 null bytes are rejected with 400. A request without a token gets 401/403. After delete, GET returns 404. POST /api/admin/qris with field 'image' in the same format decodes sample_qris.png to the unchanged TIPSTREAM TEST payload; a GIF gets 400. Code review of upload.ts found no problems: it uses real \\r\\n escapes, TextEncoder, readBytes via expo-file-system File.bytes() with an expo/fetch fallback, and a Uint8Array body that expo/fetch's normalizeBodyInitAsync handles through ArrayBuffer.isView. settings.tsx (QRIS) and AlertMediaEditor.tsx (image and audio) both use uploadForm. Web UI at 390x844: media uploaded through the API shows up in alert-image-card and alert-sound-card. Selecting the image and the custom sound, then tapping overlay-save-button, saves image_id, sound_source=custom and sound_id, and they survive a page reload. One HIGH UX bug: the thumbnail's 44x44 delete hit-area covers the centre of the 72x72 tile, so a normal tap on an uploaded GIF deletes it straight away, with no confirmation. No deprecated Expo packages were found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/admin/media/{id}", "issue": "Returns 200 for media that is already deleted, because it is a soft delete and only matched_count is checked. Returning 404 would be more accurate."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AlertMediaEditor image thumbnail", "issue": "The delete PressableScale (styles.del: absolute, top 0, right 0, 44x44) sits inside the 72x72 tile. It spans x 28-72 and y 0-44, which includes the tile centre (36,36). Tapping the middle of an uploaded GIF/PNG to select it actually calls remove(m) and deletes the file immediately, with no confirm dialog. This was reproduced in the web UI: a centre tap showed the toast 'File dihapus' and the media was deleted. To a user it looks as if the upload disappears or 'doesn't work'. Reference: /app/frontend/src/components/AlertMediaEditor.tsx:116,200", "testID": "alert-image-delete-{id}", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter10_native_multipart.py", "/app/backend/tests/iter10_ui_setup.py", "/app/test_reports/pytest/pytest_iter10.xml"],
+  "action_items": [
+    "HIGH: Fix the image thumbnail delete hit-area in AlertMediaEditor.tsx so it no longer covers the tile centre. Options: shrink styles.del to about 28x28 in the corner and use hitSlop, or move delete outside or below the tile. Also add a confirm step before deleting (and do the same for sound-custom-delete).",
+    "Minor: add expo-file-system as a direct dependency (npx expo install expo-file-system). upload.ts imports it, but it only resolves as a transitive dependency of expo (node_modules/expo/package.json).",
+    "Minor: DELETE /api/admin/media/{id} on media that is already deleted should return 404.",
+    "Verify on a real Android/iPhone device (Expo Go or a build) that GIF, PNG and audio uploads now arrive with the full byte size. The backend log line 'media upload: name=.. size=..' shows the size."
+  ],
+  "critical_code_review_comments": [
+    "upload.ts nativeMultipart framing is correct. It is byte-identical to the Python emulation the server accepts: parts end with CRLF and the closing boundary is '--b--\\r\\n'.",
+    "readBytes swallows the error from File.bytes() and falls back to expoFetch(uri).arrayBuffer(). That is fine, but logging the first failure would help field debugging.",
+    "Filenames are only stripped of '\"'. A filename containing CR/LF would break the part header. Picker names normally don't contain these, but stripping [\\r\\n] would be safer.",
+    "The whole file is held in memory twice (the file bytes plus the combined body). This is acceptable for the 10 MB/5 MB limits.",
+    "Root cause confirmed in the logs: '1000326529.png, 14 bytes' at 00:36 (QRIS upload from the old native path). Since the fix the logs show full-size uploads."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter10_native_multipart.py", "/app/backend/tests/iter10_ui_setup.py"],
+  "success_rate": {"backend": "100% (20/20)", "frontend": "90% (listing, selection, save and persist pass; thumbnail tap deletes the file instead of selecting it)"},
+  "seed_data_creation": "Created TEST_ media only; all of it was deleted by id. Alert config was restored to image_id '', sound_id '', sound_source 'preset'. QRIS is unchanged (TIPSTREAM TEST). 0 active media remain, the same as before testing.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin JWT: sign HS256 {sub:'admin'} with JWT_SECRET from backend/.env. The backend URL is EXPO_PUBLIC_BACKEND_URL in frontend/.env (there is no EXPO_BACKEND_URL key). iter10_ui_setup.py seeds a GIF and a WAV, and 'cleanup <ids>' deletes them and restores the alert config. In Playwright, do not click the centre of alert-image-{id}: it hits the delete button. Tap the bottom-left corner instead.",
+  "rca_of_issue": "On native, the old path re-wrapped the picker blob (new Blob([blob],{type})) inside RN FormData/expo-fetch, and the file content was lost: the server received 14 bytes, which failed format detection with 'Format tidak didukung'. The new upload.ts builds the multipart bytes itself, and the emulated request is accepted for all formats with the bytes unchanged. Separately, the thumbnail delete overlap can make a freshly uploaded image vanish when the user taps it."
+}

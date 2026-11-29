@@ -47,18 +47,57 @@ export async function toFormDataPart(file: LocalFile): Promise<Blob> {
   return file.mimeType && file.mimeType !== blob.type ? new Blob([blob], { type: file.mimeType }) : blob;
 }
 
+async function readBytes(uri: string): Promise<Uint8Array> {
+  // expo-file-system File reads file:// and content:// on iOS + Android.
+  try {
+    const { File } = await import("expo-file-system");
+    const f = new File(uri);
+    const bytes = await f.bytes();
+    if (bytes && bytes.length) return bytes;
+  } catch {}
+  const buf = await (await expoFetch(uri)).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+const enc = (s: string) => new TextEncoder().encode(s);
+
+// Native: build the multipart body byte-by-byte so no FormData/Blob implementation
+// (RN vs expo/fetch) can mangle the file content.
+async function nativeMultipart(opts: UploadOptions): Promise<{ body: Uint8Array; boundary: string }> {
+  const boundary = "----tipstream" + Math.random().toString(16).slice(2) + Date.now().toString(16);
+  const chunks: Uint8Array[] = [];
+  for (const [k, v] of Object.entries(opts.fields ?? {})) {
+    chunks.push(enc(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+  }
+  for (const [field, file] of Object.entries(opts.files)) {
+    const name = fileNameFor(file).replace(/["\r\n]/g, "");
+    const type = file.mimeType || "application/octet-stream";
+    chunks.push(enc(`--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`));
+    chunks.push(await readBytes(file.uri));
+    chunks.push(enc("\r\n"));
+  }
+  chunks.push(enc(`--${boundary}--\r\n`));
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const body = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { body.set(c, off); off += c.length; }
+  return { body, boundary };
+}
+
 export async function uploadForm(url: string, opts: UploadOptions): Promise<Response> {
+  if (Platform.OS !== "web") {
+    const { body, boundary } = await nativeMultipart(opts);
+    return expoFetch(url, {
+      method: opts.method ?? "POST",
+      body: body as any,
+      headers: { ...opts.headers, "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      signal: opts.signal,
+    }) as unknown as Promise<Response>;
+  }
   const form = new FormData();
   for (const [k, v] of Object.entries(opts.fields ?? {})) form.append(k, v);
   for (const [field, file] of Object.entries(opts.files)) {
     form.append(field, await toFormDataPart(file), fileNameFor(file));
   }
-  const init = {
-    method: opts.method ?? "POST",
-    body: form,
-    headers: opts.headers, // the runtime adds the multipart boundary
-    signal: opts.signal,
-  };
-  // Branch the call, not the function reference: the two fetches have different RequestInit types.
-  return Platform.OS === "web" ? fetch(url, init) : expoFetch(url, init);
+  return fetch(url, { method: opts.method ?? "POST", body: form, headers: opts.headers, signal: opts.signal });
 }

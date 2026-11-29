@@ -476,6 +476,8 @@ def _sniff(data: bytes) -> Optional[str]:
     if data[:4] == b"OggS":
         return "audio/ogg"
     if data[4:8] == b"ftyp":
+        if data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim", b"heis", b"avif"):
+            return "image/heic"
         return "audio/mp4"
     return None
 
@@ -492,9 +494,22 @@ class Media(BaseModel):
 @api.post("/admin/media", response_model=Media)
 async def upload_media(file: UploadFile = File(...), _=Depends(require_admin)):
     data = await file.read()
+    logging.getLogger("media").info("media upload: name=%s type=%s size=%d head=%r", file.filename, file.content_type, len(data), data[:16])
     if not data:
         raise HTTPException(400, "File kosong")
     ctype = _sniff(data) or ""
+    if ctype == "image/heic":
+        try:
+            def _to_jpeg(b: bytes) -> bytes:
+                from PIL import Image as _I, ImageOps as _O
+                im = _O.exif_transpose(_I.open(io.BytesIO(b))).convert("RGB")
+                out = io.BytesIO()
+                im.save(out, "JPEG", quality=90)
+                return out.getvalue()
+            data = await run_in_threadpool(_to_jpeg, data)
+            ctype = "image/jpeg"
+        except Exception:
+            raise HTTPException(400, "Gambar HEIC tidak bisa dibaca, coba format JPG/PNG")
     if ctype in IMAGE_TYPES:
         kind, ext, limit = "image", IMAGE_TYPES[ctype], MAX_IMAGE
     elif ctype in AUDIO_TYPES:
@@ -526,7 +541,7 @@ async def list_media(kind: Literal["image", "audio"], _=Depends(require_admin)):
 
 @api.delete("/admin/media/{mid}")
 async def delete_media(mid: str, _=Depends(require_admin)):
-    res = await db.media.update_one({"id": mid}, {"$set": {"deleted": True}})
+    res = await db.media.update_one({"id": mid, "deleted": False}, {"$set": {"deleted": True}})
     if not res.matched_count:
         raise HTTPException(404, "File tidak ditemukan")
     s = await get_settings()

@@ -72,6 +72,13 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Tip alert box can be set "Dengan background" (gradient) or "Tanpa background".
 - Without a background, the box is transparent with no border or shadow, and the text gets a soft shadow so it stays readable on stream.
 
+## Bug fix (2026-11-29): uploads from the phone
+- **Root cause:** uploads made on the phone reached the server as about 14 bytes, because the old FormData plus re-wrapped Blob path corrupted the file. This hit alert media, sound files and the QRIS image.
+- **Upload fix:** `src/utils/upload.ts` now builds the multipart body byte by byte on the phone, reading the file with expo-file-system `File.bytes()`, and sends it with expo/fetch.
+- **Other fixes:**
+  - iPhone HEIC photos are converted to JPEG on the server.
+  - Deleting an image or sound now needs two taps; before, one tap on an image tile could delete it.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

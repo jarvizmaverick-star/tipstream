@@ -1,0 +1,31 @@
+{
+  "summary": "Retested the HIGH bug from iteration 10 and the related follow-up items. Tapping the centre of an image tile (a real mouse click at the tile's centre, no force) now only selects it: the border becomes 2px white, alert-preview-image appears, and no DELETE request is sent. Delete for both alert-image-delete-<id> and sound-custom-delete-<id> needs two taps. The first tap shows the toast 'Tekan sekali lagi untuk menghapus' and a check icon (the image button turns red). After 3.5s the button disarms and its background goes back to the scrim colour, so the next tap only re-arms it. A second tap within 3s sends one DELETE, the item disappears, the toast 'File dihapus' shows, and the selection falls back to 'Tanpa' or 'Bawaan'. Backend: 6/6 pytest passed. Deleting an already-deleted id returns 404, a nonexistent id returns 404, a request without auth returns 401/403, GIF and WAV uploads with the hand-built multipart body return 200 with identical bytes, and a filename with CR/LF stripped uploads fine. Code review: upload.ts:73 strips [\"\\r\\n] from the filename. expo-file-system ~58.0.15 is a direct dependency (package.json:27). No deprecated packages found (no expo-av, expo-barcode-scanner or expo-background-fetch).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Overlay > Tip Alert > Gambar/GIF", "issues": [
+        "alert-image-delete-<id> is 24px with hitSlop 8, so the touch area is about 40px, under the 44px minimum. react-native-web may also ignore hitSlop. Minor.",
+        "The arm toast 'Tekan sekali lagi untuk menghapus' uses the default success style with a check icon. A warning style would fit a destructive confirm better. Minor."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter11_media_delete.py", "/app/test_reports/pytest/pytest_iter11.xml"],
+  "action_items": [
+    "Optional: enlarge the image delete button touch area to 44px or more (e.g. hitSlop 10, or a 28px button with hitSlop 8).",
+    "Optional: use a warning/err toast variant for the delete-arm message."
+  ],
+  "critical_code_review_comments": [
+    "upload.ts: toFormDataPart's native branch is now dead code because uploadForm uses nativeMultipart on native. Consider removing it.",
+    "upload.ts:70: names of extra form fields are not sanitised. Only developer-provided keys go there today, so the risk is low."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter11_media_delete.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST_ media uploaded via the API and deleted by id. Alert config checked afterwards: image_id '', sound_id '', sound_source 'preset', sound_preset 'milky'. Zero media left. QRIS and PIN not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the tests with: export EXPO_PUBLIC_BACKEND_URL from frontend/.env (there is no EXPO_BACKEND_URL key). iter10_ui_setup.py seeds a GIF and a WAV; 'cleanup <ids>' deletes them and restores the alert config. In Playwright, set localStorage admin_token=JSON.stringify(jwt) and then goto /overlay. Tapping the centre of a tile is now safe.",
+  "rca_of_issue": "Fixed. The old delete overlay covered the whole tile. It is now a 24px corner button that needs a two-tap confirm."
+}

@@ -5,7 +5,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 import { api, BASE, getToken, mediaUrl, type AlertConfig, type MediaItem } from "@/src/api";
 import { Button, Card, Chip, PressableScale, SectionLabel, Toggle, useToast } from "@/src/components/ui";
@@ -90,6 +90,15 @@ export function AlertMediaEditor({ alert, setA }: { alert: AlertConfig; setA: (p
     } catch (e: any) { feedback("error", "error"); toast(e.message, "err"); } finally { setUploading(null); }
   };
 
+  const [armed, setArmed] = useState<string | null>(null);
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const askRemove = (m: MediaItem) => {
+    if (armTimer.current) clearTimeout(armTimer.current);
+    if (armed === m.id) { setArmed(null); remove(m); return; }
+    setArmed(m.id);
+    toast("Tekan sekali lagi untuk menghapus", "err");
+    armTimer.current = setTimeout(() => setArmed(null), 3000);
+  };
   const remove = async (m: MediaItem) => {
     try {
       await api(`/admin/media/${m.id}`, { method: "DELETE" });
@@ -113,9 +122,10 @@ export function AlertMediaEditor({ alert, setA }: { alert: AlertConfig; setA: (p
           {(images.data ?? []).map((m) => (
             <PressableScale key={m.id} testID={`alert-image-${m.id}`} onPress={() => setA({ image_id: m.id })} style={[styles.thumb, alert.image_id === m.id && styles.thumbOn]}>
               <Image source={{ uri: mediaUrl(m.id) }} style={styles.thumbImg} contentFit="contain" autoplay />
-              <PressableScale testID={`alert-image-delete-${m.id}`} onPress={() => remove(m)} style={styles.del}>
-                <View style={styles.delDot}><Feather name="trash-2" size={12} color={colors.onSurface} /></View>
-              </PressableScale>
+              <Pressable testID={`alert-image-delete-${m.id}`} onPress={() => askRemove(m)} hitSlop={8}
+                style={[styles.delDot, armed === m.id && styles.delArmed]}>
+                <Feather name={armed === m.id ? "check" : "trash-2"} size={12} color={colors.onSurface} />
+              </Pressable>
             </PressableScale>
           ))}
           {images.isLoading && <ActivityIndicator color={colors.onSurface} />}
@@ -158,8 +168,8 @@ export function AlertMediaEditor({ alert, setA }: { alert: AlertConfig; setA: (p
                       <PressableScale testID={`sound-custom-play-${m.id}`} onPress={() => play(m.id, mediaUrl(m.id))} style={styles.iconBtn}>
                         <Feather name={playing === m.id ? "volume-2" : "play"} size={16} color={colors.onSurface} />
                       </PressableScale>
-                      <PressableScale testID={`sound-custom-delete-${m.id}`} onPress={() => remove(m)} style={styles.iconBtn}>
-                        <Feather name="trash-2" size={16} color={colors.muted} />
+                      <PressableScale testID={`sound-custom-delete-${m.id}`} onPress={() => askRemove(m)} style={styles.iconBtn}>
+                        <Feather name={armed === m.id ? "check" : "trash-2"} size={16} color={armed === m.id ? colors.errorText : colors.muted} />
                       </PressableScale>
                     </PressableScale>
                   );
@@ -197,8 +207,8 @@ const useStyles = makeStyles((c) => ({
   thumbOn: { borderColor: c.brandPrimary, borderWidth: 2 },
   thumbImg: { width: 64, height: 64 },
   thumbT: { color: c.muted, fontFamily: fonts.text, fontSize: 11, marginTop: 2 },
-  del: { position: "absolute", top: 0, right: 0, width: 44, height: 44, alignItems: "flex-end", justifyContent: "flex-start", padding: 4 },
-  delDot: { width: 24, height: 24, borderRadius: 999, backgroundColor: c.scrim, alignItems: "center", justifyContent: "center" },
+  delDot: { position: "absolute", top: 4, right: 4, width: 24, height: 24, borderRadius: 999, backgroundColor: c.scrim, alignItems: "center", justifyContent: "center" },
+  delArmed: { backgroundColor: c.error },
   hint: { color: c.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 17, marginTop: 8 },
   seg: { flexDirection: "row", backgroundColor: c.surface, borderRadius: 999, padding: 4, borderWidth: 1, borderColor: c.border, marginTop: 4 },
   segItem: { flex: 1, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
