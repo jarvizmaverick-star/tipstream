@@ -17,7 +17,7 @@ export function TipSheet({ tip, onClose, onDecide, busy }: {
   const [lastId, setLastId] = useState<string | null>(null);
   if ((tip?.id ?? null) !== lastId) { setLastId(tip?.id ?? null); setConfirmReject(false); }
   return (
-    <Modal visible={!!tip} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!tip} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} testID="tip-sheet-backdrop" />
       {tip && (
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} testID="tip-sheet">

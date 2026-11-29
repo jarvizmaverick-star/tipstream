@@ -64,6 +64,14 @@ background:linear-gradient(135deg,#fff 0%,#cfcfcf 100%);color:#000;transition:tr
 .ring{width:64px;height:64px;border-radius:99px;border:2px solid #333;border-top-color:#fff;margin:8px auto 20px;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .big{font:800 26px Outfit;margin-bottom:8px}
+.cnt{text-align:right;font-size:12px;color:#808080;margin-top:6px}
+.mhint{font-size:12px;color:#a39171;margin-top:6px;display:none}
+.pv{margin-top:20px}
+.pvl{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#808080;margin-bottom:8px}
+.pvb{padding:16px 18px;text-align:center;border:1px solid rgba(255,255,255,.14);transition:all .2s}
+.pvb .a{font:800 26px Outfit;line-height:1}
+.pvb .t{font:600 14px Outfit;margin-top:6px;line-height:1.3}
+.pvb .m{font-size:13px;opacity:.85;margin-top:6px;line-height:1.4;word-break:break-word}
 .foot{text-align:center;color:#4a4a4a;font-size:12px;margin-top:28px;letter-spacing:.1em}
 </style></head><body><div class="wrap">
 <div class="badge"><span class="dot"></span>Live Tipping</div>
@@ -90,7 +98,10 @@ function form(){
   card.innerHTML = `<label>Nama kamu</label><input id="f-name" maxlength="30" placeholder="Nama atau username" data-testid="tip-name-input">
   <label>Nominal</label><div class="chips" id="chips">${P.presets.map(p=>`<button class="chip" data-v="${p}" data-testid="tip-preset-${p}">${rp(p).replace('Rp ','')}</button>`).join('')}</div>
   <input id="f-amount" inputmode="numeric" style="margin-top:10px" placeholder="Nominal lain (min ${rp(P.min_amount)})" data-testid="tip-amount-input">
-  <label>Pesan</label><textarea id="f-msg" maxlength="200" placeholder="Tulis pesan untuk ditampilkan di live" data-testid="tip-message-input"></textarea>
+  ${P.message.enabled ? `<label>${esc(P.message.label)}</label><textarea id="f-msg" maxlength="${P.message.max_length}" placeholder="${esc(P.message.placeholder)}" data-testid="tip-message-input"></textarea>
+  <div class="cnt" id="cnt" data-testid="tip-message-counter">0/${P.message.max_length}</div>
+  <div class="mhint" id="mhint" data-testid="tip-message-min-hint">Pesan kustom tampil untuk tip minimal ${rp(P.message.min_amount)}</div>` : ''}
+  <div class="pv" data-testid="tip-alert-preview"><div class="pvl">Begini tampilannya di live</div><div class="pvb" id="pvb"></div></div>
   <button class="btn" id="go" data-testid="tip-submit-button">Lanjut Bayar</button><div class="err" id="err" data-testid="tip-error"></div>`;
   const amt = document.getElementById('f-amount');
   document.querySelectorAll('.chip').forEach(c => c.onclick = () => { click();
@@ -99,12 +110,33 @@ function form(){
   amt.oninput = () => { const v = amt.value.replace(/\D/g,''); amount = +v; amt.value = v ? (+v).toLocaleString('id-ID') : '';
     document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', +x.dataset.v===amount)); };
   document.getElementById('go').onclick = submit;
+  const msg = document.getElementById('f-msg');
+  if(msg) msg.oninput = () => { document.getElementById('cnt').textContent = `${msg.value.length}/${P.message.max_length}`; preview(); };
+  document.getElementById('f-name').oninput = preview;
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', preview));
+  amt.addEventListener('input', preview);
+  preview();
+}
+function preview(){
+  const a = P.alert, b = document.getElementById('pvb'); if(!b) return;
+  const er = document.getElementById('err'); if(er) er.textContent = '';
+  const name = (document.getElementById('f-name').value.trim() || 'Kamu');
+  const msgEl = document.getElementById('f-msg'); const msg = msgEl ? msgEl.value.trim() : '';
+  const okMsg = msg && amount >= P.message.min_amount;
+  const hint = document.getElementById('mhint'); if(hint) hint.style.display = (msg && !okMsg) ? 'block' : 'none';
+  const am = Math.max(amount, P.min_amount);
+  const title = esc(a.template).replace(/\{name\}/g, `<b>${esc(name)}</b>`).replace(/\{amount\}/g, rp(am)).replace(/\{message\}/g, okMsg ? esc(msg) : '');
+  b.style.background = `linear-gradient(135deg, ${a.bg_from}, ${a.bg_to})`; b.style.color = a.text_color; b.style.borderRadius = Math.min(a.radius, 28) + 'px';
+  b.innerHTML = `<div class="a" style="color:${a.accent_color}">${rp(am)}</div><div class="t">${title}</div>` +
+    (a.show_message && okMsg && !a.template.includes('{message}') ? `<div class="m">“${esc(msg)}”</div>` : '') +
+    (amount && amount < a.min_amount ? `<div class="m" style="opacity:.6">Alert tampil untuk tip minimal ${rp(a.min_amount)}</div>` : '');
 }
 async function submit(){
   const err = document.getElementById('err'), btn = document.getElementById('go');
-  const name = document.getElementById('f-name').value.trim(), message = document.getElementById('f-msg').value.trim();
+  const name = document.getElementById('f-name').value.trim(), msgEl = document.getElementById('f-msg'), message = msgEl ? msgEl.value.trim() : '';
   if(!name) return err.textContent='Isi nama kamu dulu ya';
   if(amount < P.min_amount) return err.textContent='Minimal tip ' + rp(P.min_amount);
+  if(message && amount < P.message.min_amount) return err.textContent='Pesan kustom hanya untuk tip minimal ' + rp(P.message.min_amount) + '. Naikkan nominal atau kosongkan pesan.';
   click(); btn.disabled = true; btn.textContent='Membuat QRIS…';
   try{ const d = await j('/api/public/tips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,amount,message})});
     tip = d.tip; showQr(d); }
@@ -182,7 +214,7 @@ function next(){
   box.style.background = `linear-gradient(135deg, ${c.bg_from}, ${c.bg_to})`;
   box.style.color = c.text_color; box.style.borderRadius = c.radius + 'px';
   box.innerHTML = `<div class="amt" style="color:${c.accent_color}">${rp(a.amount)}</div><div class="ttl">${title}</div>` +
-    (c.show_message && a.message ? `<div class="msg">“${esc(a.message)}”</div>` : '');
+    (c.show_message && a.message && !c.template.includes('{message}') ? `<div class="msg">“${esc(a.message)}”</div>` : '');
   box.className = 'show ' + c.animation;
   if(c.sound){ const v = Math.max(0.01, Math.min(1, c.volume)) * .5; tone(523,540,.35,v); tone(784,800,.55,v*.9,.12); tone(1046,1060,.6,v*.5,.24); }
   setTimeout(() => { box.className = 'hide'; setTimeout(() => { busy = false; next(); }, 450); }, Math.max(2, c.duration) * 1000);

@@ -9,8 +9,8 @@ import { ActivityIndicator, Share, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, BASE, clearToken, getToken, tipLink, type Settings } from "@/src/api";
-import { Button, Card, Field, SectionLabel, useToast } from "@/src/components/ui";
+import { api, BASE, clearToken, getToken, tipLink, type MessageConfig, type Settings } from "@/src/api";
+import { Button, Card, Field, SectionLabel, Toggle, useToast } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { feedback } from "@/src/sound";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
@@ -33,12 +33,28 @@ export default function SettingsScreen() {
   const [curPin, setCurPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [savingPin, setSavingPin] = useState(false);
+  const [msg, setMsg] = useState<MessageConfig | null>(null);
+  const [blocked, setBlocked] = useState("");
+  const [savingMsg, setSavingMsg] = useState(false);
 
   useEffect(() => {
     const s = settings.data;
     if (!s) return;
     setName(s.creator_name); setGreeting(s.greeting); setMinAmount(String(s.min_amount)); setPresets(s.presets.join(", "));
+    setMsg(s.message); setBlocked(s.message.blocked_words.join(", "));
   }, [settings.data]);
+
+  const saveMessage = async () => {
+    if (!msg) return;
+    setSavingMsg(true);
+    try {
+      const s = await api<Settings>("/admin/settings", { method: "PUT", body: JSON.stringify({
+        message: { ...msg, label: msg.label.trim() || "Pesan", blocked_words: blocked.split(",").map((w) => w.trim()).filter(Boolean) },
+      }) });
+      qc.setQueryData(["settings"], s);
+      feedback("success", "success"); toast("Pengaturan pesan tersimpan");
+    } catch (e: any) { toast(e.message, "err"); } finally { setSavingMsg(false); }
+  };
 
   const link = tipLink();
 
@@ -88,7 +104,7 @@ export default function SettingsScreen() {
 
   const logout = async () => { await clearToken(); qc.clear(); feedback("toggle_off", "medium"); router.replace("/lock"); };
 
-  if (!settings.data) return <View style={[styles.root, styles.center]}><ActivityIndicator color={colors.onSurface} /></View>;
+  if (!settings.data || !msg) return <View style={[styles.root, styles.center]}><ActivityIndicator color={colors.onSurface} /></View>;
   const s = settings.data;
 
   return (
@@ -133,6 +149,28 @@ export default function SettingsScreen() {
           <Button label="Simpan Profil" icon="save" onPress={saveProfile} loading={savingProfile} testID="save-profile-button" />
         </Card>
 
+        <SectionLabel>Pesan kustom</SectionLabel>
+        <Card testID="message-settings-card">
+          <Toggle label="Izinkan pesan kustom" hint="Pesan tampil bersama tip alert setelah diverifikasi" value={msg.enabled} onChange={(v) => setMsg({ ...msg, enabled: v })} testID="message-enabled-toggle" />
+          {msg.enabled && (
+            <View style={{ marginTop: 12 }}>
+              <Field label="Label kolom pesan" value={msg.label} maxLength={40} onChangeText={(v) => setMsg({ ...msg, label: v })} testID="message-label-input" />
+              <Field label="Placeholder" value={msg.placeholder} maxLength={80} onChangeText={(v) => setMsg({ ...msg, placeholder: v })} testID="message-placeholder-input" />
+              <View style={styles.stepRow}>
+                <Text style={styles.stepLabel}>Panjang maksimal</Text>
+                <Button label="−" variant="ghost" onPress={() => setMsg({ ...msg, max_length: Math.max(20, msg.max_length - 10) })} style={styles.stepBtn} testID="message-max-minus" />
+                <Text style={styles.stepVal} testID="message-max-value">{msg.max_length}</Text>
+                <Button label="+" variant="ghost" onPress={() => setMsg({ ...msg, max_length: Math.min(300, msg.max_length + 10) })} style={styles.stepBtn} testID="message-max-plus" />
+              </View>
+              <Field label="Minimal tip untuk kirim pesan (Rp, 0 = semua)" value={String(msg.min_amount)} keyboardType="number-pad"
+                onChangeText={(v) => setMsg({ ...msg, min_amount: +v.replace(/\D/g, "") || 0 })} testID="message-min-input" />
+              <Field label="Kata terlarang (pisahkan koma, otomatis disensor ****)" value={blocked} onChangeText={setBlocked} autoCapitalize="none" testID="message-blocked-input" />
+            </View>
+          )}
+          <Text style={[styles.hint, { marginBottom: 12 }]}>Atur tampil/tidaknya pesan di overlay lewat tab Overlay → Tip Alert → "Tampilkan pesan".</Text>
+          <Button label="Simpan Pengaturan Pesan" icon="message-square" onPress={saveMessage} loading={savingMsg} testID="save-message-button" />
+        </Card>
+
         <SectionLabel>Keamanan</SectionLabel>
         <Card>
           <Field label="PIN lama" value={curPin} onChangeText={(v) => setCurPin(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6} secureTextEntry testID="current-pin-input" />
@@ -163,4 +201,8 @@ const useStyles = makeStyles((c) => ({
   qrisIcon: { width: 44, height: 44, borderRadius: 999, backgroundColor: c.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   qrisOk: { backgroundColor: c.success },
   qrisTitle: { color: c.onSurface, fontFamily: fonts.display, fontSize: 16, fontWeight: "700" },
+  stepRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56, marginBottom: 8 },
+  stepLabel: { color: c.onSurface, fontFamily: fonts.text, fontSize: 15, fontWeight: "600", flex: 1 },
+  stepBtn: { width: 52 },
+  stepVal: { color: c.onSurface, fontFamily: fonts.display, fontSize: 16, fontWeight: "700", minWidth: 40, textAlign: "center" },
 }));

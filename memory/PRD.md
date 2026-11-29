@@ -38,6 +38,14 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
   - When a milestone or the goal is reached: confetti, a "MILESTONE TERCAPAI" / "GOAL TERCAPAI" banner, a glow and a chime, all of which can be turned off.
   - A "Tes Perayaan Milestone" button triggers the celebration on demand.
 
+## Implemented (2026-11-29, custom message)
+- New settings card "Pesan kustom" in the admin app:
+  - turn the message field on or off;
+  - label, placeholder, maximum length (20–300), minimum tip amount to send a message;
+  - blocked words, censored as whole words in both the message and the name.
+- Tip page: character counter, a hint when the amount is too low for a message, and a live preview of how the alert will look on stream.
+- After the payment is verified and approved, the message shows together with the tip alert on the overlay. It no longer appears twice when the template already includes {message}.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

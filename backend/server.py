@@ -3,6 +3,7 @@ import io
 import os
 import logging
 import random
+import re
 import secrets
 import time
 import uuid
@@ -132,6 +133,15 @@ class QrConfig(BaseModel):
 GoalConfig.model_rebuild()
 
 
+class MessageConfig(BaseModel):
+    enabled: bool = True
+    label: str = Field("Pesan untuk streamer", max_length=40)
+    placeholder: str = Field("Tulis pesan yang akan muncul di live", max_length=80)
+    max_length: int = Field(150, ge=20, le=300)
+    min_amount: int = Field(0, ge=0)
+    blocked_words: list[str] = Field(default_factory=list)
+
+
 class Settings(BaseModel):
     creator_name: str = "Creator"
     greeting: str = "Dukung live aku lewat tip ya, makasih banyak!"
@@ -145,6 +155,7 @@ class Settings(BaseModel):
     alert: AlertConfig = Field(default_factory=AlertConfig)
     goal: GoalConfig = Field(default_factory=GoalConfig)
     qr: QrConfig = Field(default_factory=QrConfig)
+    message: MessageConfig = Field(default_factory=MessageConfig)
 
 
 class SettingsUpdate(BaseModel):
@@ -155,6 +166,7 @@ class SettingsUpdate(BaseModel):
     alert: Optional[AlertConfig] = None
     goal: Optional[GoalConfig] = None
     qr: Optional[QrConfig] = None
+    message: Optional[MessageConfig] = None
 
 
 class Tip(BaseModel):
@@ -183,7 +195,7 @@ class Tip(BaseModel):
 class TipCreate(BaseModel):
     name: str = Field(min_length=1, max_length=30)
     amount: int = Field(ge=1000, le=100_000_000)
-    message: str = Field("", max_length=200)
+    message: str = Field("", max_length=300)
 
 
 class PinBody(BaseModel):
@@ -302,6 +314,8 @@ async def update_settings(body: SettingsUpdate, _=Depends(require_admin)):
     fields = body.model_dump(exclude_none=True)
     if "presets" in fields:
         fields["presets"] = sorted({p for p in fields["presets"] if 1000 <= p <= 100_000_000})[:6]
+    if "message" in fields:
+        fields["message"]["blocked_words"] = sorted({w.strip().lower() for w in fields["message"]["blocked_words"] if w.strip()})[:100]
     if "goal" in fields:
         ms = {m["amount"]: m for m in fields["goal"]["milestones"] if m["amount"] < fields["goal"]["target"]}
         fields["goal"]["milestones"] = [ms[k] for k in sorted(ms)][:8]
@@ -408,7 +422,32 @@ async def qr_png(data: str = Query(..., max_length=1000), scale: int = Query(10,
 async def public_profile():
     s = await get_settings()
     return {"creator_name": s.creator_name, "greeting": s.greeting, "min_amount": s.min_amount,
-            "presets": s.presets, "qris_ready": bool(s.qris_payload), "merchant": s.qris_merchant}
+            "presets": s.presets, "qris_ready": bool(s.qris_payload), "merchant": s.qris_merchant,
+            "message": s.message.model_dump(exclude={"blocked_words"}),
+            "alert": s.alert.model_dump(include={"template", "show_message", "bg_from", "bg_to", "text_color",
+                                                 "accent_color", "radius", "min_amount"})}
+
+
+def clean_message(s: Settings, amount: int, text: str) -> str:
+    m = s.message
+    text = " ".join(text.split())
+    if not text:
+        return ""
+    if not m.enabled:
+        return ""
+    if amount < m.min_amount:
+        raise HTTPException(400, f"Pesan kustom hanya untuk tip minimal Rp {m.min_amount:,}".replace(",", "."))
+    if len(text) > m.max_length:
+        raise HTTPException(400, f"Pesan maksimal {m.max_length} karakter")
+    return censor(m.blocked_words, text)
+
+
+def censor(words: list[str], text: str) -> str:
+    for w in words:
+        w = w.strip()
+        if w:
+            text = re.sub(rf"(?<!\w){re.escape(w)}(?!\w)", "*" * len(w), text, flags=re.IGNORECASE)
+    return text
 
 
 @api.post("/public/tips")
@@ -419,8 +458,8 @@ async def create_tip(body: TipCreate):
     if body.amount < s.min_amount:
         raise HTTPException(400, f"Minimal tip Rp {s.min_amount:,}".replace(",", "."))
     code = random.randint(1, 299)
-    tip = Tip(name=body.name.strip(), amount=body.amount, unique_code=code, total=body.amount + code,
-              message=body.message.strip())
+    tip = Tip(name=censor(s.message.blocked_words, " ".join(body.name.split())), amount=body.amount, unique_code=code, total=body.amount + code,
+              message=clean_message(s, body.amount, body.message))
     await db.tips.insert_one(tip.to_mongo())
     payload = qris.to_dynamic(s.qris_payload, tip.total)
     expires = datetime.fromisoformat(tip.created_at) + timedelta(minutes=PAY_WINDOW_MIN)

@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 3: custom tip message feature. Backend: 12/12 new pytest pass (test_custom_message.py) plus a full regression of 47/47 across all test files. Covered: blocked words lowercased/deduped/blank-stripped, max_length 19/301 -> 422, PUT without auth -> 401/403, public profile returns message without blocked_words plus the alert subset, message dropped when disabled, 400 when amount < min_amount (with the Rp 20.000 text), empty/whitespace message at a low amount OK, exact min OK, max_length 21 -> 400 and 20 OK, censoring is case-insensitive, whitespace/newlines collapse, message persists to admin pending, approve and /overlay/data/alerts. Tip page /api/tip (375x667): label/placeholder/maxlength come from settings, the counter updates (17/40, capped at 40/40), the min hint shows only when there is a message and amount < min, the preview updates with name/amount/message and drops the message below min, the client blocks submit with an error, the field is hidden when disabled (preview still shown). E2E: a tip with message 'Kamu bodoh  tapi keren' was saved as 'Kamu ***** tapi keren'. Inbox card and tip sheet show the message. Approving in the app made the already-open /api/overlay/alert page show 'TEST_Budi baru saja tip Rp 30.000 | “Kamu ***** tapi keren”'. App Pengaturan 'Pesan kustom' card: all fields work, stepper +/-10 clamps at 20, min input strips non-digits, blocked words normalize after save, the toggle hides the fields, saving persists (checked via API) and survives a reload. Only minor issues found. Settings restored to defaults, and the test tips were deleted by id.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/public/tips (clean_message)", "issue": "Blocked words match as plain substrings, so 'ass' would also censor 'class' (Scunthorpe problem). Consider word-boundary regex (\\b) or making it optional."},
+      {"endpoint": "POST /api/public/tips", "issue": "Blocked words are not applied to the tip 'name', which is also shown on stream. Abusive text can be placed in the name instead."},
+      {"endpoint": "clean_message", "issue": "Censoring replaces a word with len(word) asterisks, while the UI label says 'otomatis disensor ***'. The wording and the behaviour differ (cosmetic)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Tip page error", "issue": "The 'Pesan kustom hanya untuk tip minimal…' error stays visible after the user raises the amount or clears the message, until the next submit. It should be cleared on input change.", "testID": "tip-error", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Pengaturan > Pesan kustom card", "issues": ["No vertical gap between the toggle hint ('...setelah diverifikasi') and the first field label 'Label kolom pesan'. Add 8-16px spacing."]},
+      {"screen": "Tip page preview", "issues": ["If the alert template contains {message} and show_message is true, the message is rendered twice (in the title and in the quote line). The same happens in the overlay."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_custom_message.py", "/app/test_reports/pytest/pytest_iter3.xml", "/app/test_reports/pytest/pytest_iter3_all.xml"],
+  "action_items": [
+    "Clear #err on the tip page when the amount, preset or message changes (minor UX).",
+    "Optional: use word-boundary matching for blocked words and apply the filter to the tip name too.",
+    "Optional: add spacing between the toggle and the first field in the message settings card."
+  ],
+  "critical_code_review_comments": [
+    "The server length check runs on the whitespace-collapsed text before censoring, which is fine. JS maxlength counts UTF-16 units while Python counts code points, so the client is stricter for emoji. This is acceptable.",
+    "test_tipstream_api.py requires EXPO_BACKEND_URL while frontend/.env defines EXPO_PUBLIC_BACKEND_URL. Export both when running the suite. pytest.ini adds -n (xdist), so use -n 0 because the tests mutate shared settings."
+  ],
+  "updated_files": ["/app/backend/tests/test_custom_message.py"],
+  "success_rate": {"backend": "100% (47/47)", "frontend": "~97% (all flows pass; 1 minor stale-error UX issue)"},
+  "seed_data_creation": "None persisted. TEST_msg/TEST_Budi tips were created and deleted by id. Message settings were restored to defaults.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend suite with: EXPO_BACKEND_URL=<url> EXPO_PUBLIC_BACKEND_URL=<url> pytest /app/backend/tests -n 0. The tip sheet can be off-viewport during its slide animation on the first open, so wait or poll the bounding box of tip-approve-button before clicking. Approved test tips count toward today's stats/goal until deleted.",
+  "rca_of_issue": ""
+}

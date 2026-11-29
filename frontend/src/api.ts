@@ -59,7 +59,11 @@ export type QrConfig = {
 
 export type Settings = {
   creator_name: string; greeting: string; min_amount: number; presets: number[]; qris_payload: string;
-  qris_merchant: string; overlay_key: string; goal_started_at: string; alert: AlertConfig; goal: GoalConfig; qr: QrConfig;
+  qris_merchant: string; overlay_key: string; goal_started_at: string; alert: AlertConfig; goal: GoalConfig; qr: QrConfig; message: MessageConfig;
+};
+
+export type MessageConfig = {
+  enabled: boolean; label: string; placeholder: string; max_length: number; min_amount: number; blocked_words: string[];
 };
 
 export type Stats = { pending: number; today_total: number; today_count: number; goal_current: number; goal_target: number };
