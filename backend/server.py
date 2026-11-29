@@ -18,6 +18,7 @@ import segno
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
@@ -325,10 +326,13 @@ async def update_settings(body: SettingsUpdate, _=Depends(require_admin)):
 @api.post("/admin/qris", response_model=Settings)
 async def upload_qris(image: UploadFile = File(...), _=Depends(require_admin)):
     data = await image.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Ukuran gambar maksimal 15 MB")
     try:
-        payload = qris.decode_image(data)
+        payload = (await run_in_threadpool(qris.decode_image, data)).replace("\r", "").replace("\n", "").strip()
         info = qris.validate(payload)
     except ValueError as e:
+        logging.getLogger("qris").warning("QRIS upload failed (%s, %d bytes, %s): %s", image.content_type, len(data), image.filename, e)
         raise HTTPException(400, str(e))
     return await save_settings({"qris_payload": payload, "qris_merchant": info["merchant_name"]})
 
@@ -336,10 +340,11 @@ async def upload_qris(image: UploadFile = File(...), _=Depends(require_admin)):
 @api.post("/admin/qris/text", response_model=Settings)
 async def set_qris_text(body: QrisText, _=Depends(require_admin)):
     try:
-        info = qris.validate(body.payload)
+        payload = body.payload.replace("\r", "").replace("\n", "").strip()
+        info = qris.validate(payload)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return await save_settings({"qris_payload": body.payload.strip(), "qris_merchant": info["merchant_name"]})
+    return await save_settings({"qris_payload": payload, "qris_merchant": info["merchant_name"]})
 
 
 @api.post("/admin/overlay/rotate-key", response_model=Settings)

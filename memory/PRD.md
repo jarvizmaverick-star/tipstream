@@ -46,6 +46,12 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Tip page: character counter, a hint when the amount is too low for a message, and a live preview of how the alert will look on stream.
 - After the payment is verified and approved, the message shows together with the tip alert on the overlay. It no longer appears twice when the template already includes {message}.
 
+## Bug fix (2026-11-29): QRIS image upload
+- Uploading the user's real QRIS image failed. The old reader (OpenCV only) could not open iPhone HEIC photos and missed inverted, transparent or hard-to-read QR codes.
+- The new reader uses zxing-cpp plus Pillow (with HEIC support and EXIF rotation). It tries several sizes and contrast/invert variants, with OpenCV as a fallback. It also puts transparent images on a white background and runs off the main request handler.
+- Uploads: 15 MB limit, a clear 400 error for empty files, and failure reasons written to the log.
+- The app now opens a "Tempel kode QRIS manual" field when an upload fails, and asks the image picker for JPEG-compatible files.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

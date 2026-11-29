@@ -1,6 +1,13 @@
 """QRIS (EMVCo MPM) helpers: decode image, validate, convert static -> dynamic with amount."""
+import io
+
 import cv2
 import numpy as np
+import zxingcpp
+from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
 
 
 def crc16(data: str) -> str:
@@ -27,7 +34,7 @@ def build_tlv(items: list[tuple[str, str]]) -> str:
 
 
 def validate(payload: str) -> dict:
-    payload = payload.strip()
+    payload = payload.replace("\r", "").replace("\n", "").strip()
     if not payload.startswith("000201"):
         raise ValueError("Bukan kode QRIS (format EMVCo tidak dikenali)")
     try:
@@ -52,21 +59,68 @@ def to_dynamic(payload: str, amount: int) -> str:
     return body + crc16(body)
 
 
+def _load(data: bytes) -> Image.Image:
+    if not data:
+        raise ValueError("File gambar kosong. Pilih ulang gambar QRIS kamu.")
+    try:
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img)
+        if img.mode in ("RGBA", "LA", "P", "PA"):
+            img = img.convert("RGBA")
+            bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
+            bg.alpha_composite(img)
+            img = bg
+        return img.convert("RGB")
+    except Exception:
+        try:
+            arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:
+            arr = None
+        if arr is None:
+            raise ValueError("Format gambar tidak didukung. Gunakan JPG, PNG, WEBP atau HEIC.")
+        return Image.fromarray(cv2.cvtColor(arr, cv2.COLOR_BGR2RGB))
+
+
+def _scaled(img: Image.Image, max_side: int) -> Image.Image:
+    w, h = img.size
+    s = max_side / max(w, h)
+    return img if s >= 1 else img.resize((int(w * s), int(h * s)), Image.LANCZOS)
+
+
+def _pick(texts: list[str]) -> str | None:
+    for t in texts:
+        if t and t.strip().startswith("000201"):
+            return t.strip()
+    return next((t for t in texts if t), None)
+
+
 def decode_image(data: bytes) -> str:
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError("Gambar tidak bisa dibaca")
+    img = _load(data)
+    gray = ImageOps.grayscale(img)
+    variants = [img, _scaled(img, 2000), _scaled(img, 1200), _scaled(gray, 800),
+                ImageOps.autocontrast(gray), ImageOps.invert(gray)]
+    if max(img.size) < 600:
+        variants.append(img.resize((img.size[0] * 3, img.size[1] * 3), Image.NEAREST))
+    found: list[str] = []
+    for v in variants:
+        try:
+            res = zxingcpp.read_barcodes(v, formats=zxingcpp.BarcodeFormat.QRCode, try_rotate=True, try_downscale=True,
+                                         try_invert=True)
+        except TypeError:
+            res = zxingcpp.read_barcodes(v)
+        found += [r.text for r in res]
+        t = _pick(found)
+        if t and t.startswith("000201"):
+            return t
     det = cv2.QRCodeDetector()
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    candidates = [img, gray, cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]]
-    h, w = gray.shape
-    if max(h, w) > 1600:
-        s = 1600 / max(h, w)
-        candidates.append(cv2.resize(gray, (int(w * s), int(h * s))))
-    if max(h, w) < 800:
-        candidates.append(cv2.resize(gray, (w * 2, h * 2), interpolation=cv2.INTER_CUBIC))
-    for c in candidates:
-        text, _, _ = det.detectAndDecode(c)
+    for v in variants:
+        arr = np.array(v)
+        text, _, _ = det.detectAndDecode(arr)
         if text:
-            return text
-    raise ValueError("QR code tidak terdeteksi di gambar. Gunakan gambar QRIS yang jelas.")
+            found.append(text)
+            if text.strip().startswith("000201"):
+                return text.strip()
+    t = _pick(found)
+    if t:
+        return t  # validate() will explain why it is not a QRIS
+    raise ValueError("QR code tidak terdeteksi. Pakai screenshot QRIS yang jelas (tidak terpotong) atau tempel kode QRIS secara manual.")

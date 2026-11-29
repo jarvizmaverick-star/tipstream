@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Share, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Share, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -36,6 +36,10 @@ export default function SettingsScreen() {
   const [msg, setMsg] = useState<MessageConfig | null>(null);
   const [blocked, setBlocked] = useState("");
   const [savingMsg, setSavingMsg] = useState(false);
+  const [qrisError, setQrisError] = useState("");
+  const [showManual, setShowManual] = useState(false);
+  const [qrisText, setQrisText] = useState("");
+  const [savingQrisText, setSavingQrisText] = useState(false);
 
   useEffect(() => {
     const s = settings.data;
@@ -71,7 +75,10 @@ export default function SettingsScreen() {
   };
 
   const pickQris = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"], quality: 0.9,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     setUploading(true);
@@ -84,8 +91,20 @@ export default function SettingsScreen() {
       const d = await r.json();
       if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Gagal membaca QRIS");
       qc.setQueryData(["settings"], d);
+      setQrisError(""); setShowManual(false);
       feedback("success", "success"); toast("QRIS valid & tersimpan");
-    } catch (e: any) { feedback("error", "error"); toast(e.message, "err"); } finally { setUploading(false); }
+    } catch (e: any) { feedback("error", "error"); setQrisError(e.message); setShowManual(true); toast(e.message, "err"); } finally { setUploading(false); }
+  };
+
+  const saveQrisText = async () => {
+    if (!qrisText.trim()) return toast("Tempel kode QRIS dulu", "err");
+    setSavingQrisText(true);
+    try {
+      const s = await api<Settings>("/admin/qris/text", { method: "POST", body: JSON.stringify({ payload: qrisText }) });
+      qc.setQueryData(["settings"], s);
+      setQrisText(""); setQrisError(""); setShowManual(false);
+      feedback("success", "success"); toast("QRIS valid & tersimpan");
+    } catch (e: any) { feedback("error", "error"); setQrisError(e.message); toast(e.message, "err"); } finally { setSavingQrisText(false); }
   };
 
   const changePin = async () => {
@@ -138,6 +157,23 @@ export default function SettingsScreen() {
             </View>
           </View>
           <Button label={s.qris_payload ? "Ganti Gambar QRIS" : "Upload Gambar QRIS"} icon="upload" variant={s.qris_payload ? "ghost" : "primary"} onPress={pickQris} loading={uploading} style={{ marginTop: 16 }} testID="upload-qris-button" />
+          {qrisError ? (
+            <View style={styles.qrisErr} testID="qris-error">
+              <Feather name="alert-circle" size={16} color={colors.errorText} />
+              <Text style={styles.qrisErrT}>{qrisError}</Text>
+            </View>
+          ) : null}
+          <Text style={[styles.hint, { marginTop: 12 }]}>Tips: pakai screenshot QRIS dari aplikasi merchant (GoPay/ShopeePay/DANA/bank), pastikan QR tidak terpotong.</Text>
+          <Pressable onPress={() => setShowManual((v) => !v)} style={styles.manualToggle} testID="qris-manual-toggle">
+            <Text style={styles.manualToggleT}>{showManual ? "Sembunyikan input manual" : "Gagal baca gambar? Tempel kode QRIS manual"}</Text>
+          </Pressable>
+          {showManual && (
+            <View>
+              <Field label="Kode QRIS (diawali 000201…)" value={qrisText} onChangeText={setQrisText} multiline autoCapitalize="none" autoCorrect={false} testID="qris-text-input" />
+              <Text style={[styles.hint, { marginBottom: 12 }]}>Dapatkan kodenya dengan scan QRIS memakai aplikasi pemindai QR biasa, lalu salin teksnya.</Text>
+              <Button label="Simpan Kode QRIS" icon="check" onPress={saveQrisText} loading={savingQrisText} testID="save-qris-text-button" />
+            </View>
+          )}
         </Card>
 
         <SectionLabel>Profil creator</SectionLabel>
@@ -167,7 +203,7 @@ export default function SettingsScreen() {
               <Field label="Kata terlarang (pisahkan koma, otomatis disensor ****)" value={blocked} onChangeText={setBlocked} autoCapitalize="none" testID="message-blocked-input" />
             </View>
           )}
-          <Text style={[styles.hint, { marginBottom: 12 }]}>Atur tampil/tidaknya pesan di overlay lewat tab Overlay → Tip Alert → "Tampilkan pesan".</Text>
+          <Text style={[styles.hint, { marginBottom: 12 }]}>Atur tampil/tidaknya pesan di overlay lewat tab Overlay → Tip Alert → “Tampilkan pesan”.</Text>
           <Button label="Simpan Pengaturan Pesan" icon="message-square" onPress={saveMessage} loading={savingMsg} testID="save-message-button" />
         </Card>
 
@@ -200,6 +236,10 @@ const useStyles = makeStyles((c) => ({
   qrisRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   qrisIcon: { width: 44, height: 44, borderRadius: 999, backgroundColor: c.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   qrisOk: { backgroundColor: c.success },
+  qrisErr: { flexDirection: "row", gap: 8, alignItems: "flex-start", marginTop: 12, backgroundColor: c.surface, borderRadius: 12, borderWidth: 1, borderColor: c.error, padding: 12 },
+  qrisErrT: { color: c.errorText, fontFamily: fonts.text, fontSize: 13, flex: 1, lineHeight: 18 },
+  manualToggle: { minHeight: 44, justifyContent: "center" },
+  manualToggleT: { color: c.onSurface, fontFamily: fonts.text, fontSize: 13, fontWeight: "600", textDecorationLine: "underline" },
   qrisTitle: { color: c.onSurface, fontFamily: fonts.display, fontSize: 16, fontWeight: "700" },
   stepRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56, marginBottom: 8 },
   stepLabel: { color: c.onSurface, fontFamily: fonts.text, fontSize: 15, fontWeight: "600", flex: 1 },

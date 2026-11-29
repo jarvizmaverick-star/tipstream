@@ -1,0 +1,21 @@
+{
+  "summary": "Retest of the 5 QRIS follow-up fixes from iteration 4. All pass. Backend 11/11 pytest: empty file -> 400 'File gambar kosong...'; transparent RGBA PNG -> 200 TIPSTREAM TEST (a plain RGB convert gives a black background and zxing finds 0 codes, so the alpha compositing is what makes it work); >15MB -> 400 'Ukuran gambar maksimal 15 MB'; threadpool decode confirmed: a 6000x8000 10.7MB JPG upload took 6.9s while 20 concurrent GET /api/public/profile calls stayed at 0.12-0.20s; regression for png/jpg/heic/inverted plus manual text all pass with exact payloads. Frontend (375x667): qris-text-input has autocapitalize=none, autocorrect=off and text-transform none, so typed '000201abc lower Case' stays as typed. A failed upload shows qris-error and keeps the manual input open. A successful upload clears the error, collapses the manual input and shows the 'QRIS valid & tersimpan' toast. No deprecated Expo packages were in scope.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Settings", "issues": ["Cosmetic, low priority: the error toast sits over the 'Pengaturan' header title while it is showing (it is transient)."]}],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_qris_followups.py", "/app/test_reports/pytest/pytest_results_iter5.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py upload_qris: await image.read() loads the whole body into memory before the 15MB check. This is fine for now; a streamed/chunked size check or a request-size limit at the proxy would be more robust."
+  ],
+  "updated_files": ["/app/backend/tests/test_qris_followups.py (new)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None. No tips created. Profile (creator 'Mave') and PIN untouched. Final QRIS restored to /app/tests/sample_qris.png (TIPSTREAM TEST).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "PIN is unknown (changed by user). Sign a JWT {sub:'admin',iat,exp} with JWT_SECRET from backend/.env (HS256). For UI tests, put it in localStorage 'admin_token' as a JSON string. Frontend env var is EXPO_PUBLIC_BACKEND_URL: export it as EXPO_BACKEND_URL before running pytest. pytest.ini forces xdist; use -n 0 to see prints. The web image picker opens a file chooser, so use page.expect_file_chooser."
+}
