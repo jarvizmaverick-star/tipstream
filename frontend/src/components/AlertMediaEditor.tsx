@@ -23,7 +23,7 @@ export const SOUND_PRESETS = [
   { key: "pop", label: "Pop" },
 ] as const;
 
-async function uploadMedia(uri: string, name: string, mimeType?: string): Promise<MediaItem> {
+export async function uploadMedia(uri: string, name: string, mimeType?: string): Promise<MediaItem> {
   const token = await getToken();
   const r = await uploadForm(`${BASE}/api/admin/media`, {
     files: { file: { uri, name, mimeType } },

@@ -1,0 +1,27 @@
+{
+  "summary": "Retest of iteration-16 Konten fixes: ALL PASS. Backend: deleting a media file clears contents.thumbnail_id (in admin and public lists), after which PUT with thumbnail_id '' returns 200. A deleted thumbnail id still gets 400. Buy accepts emails with leading/trailing spaces, tabs or newlines and stores them trimmed and lowercased. Invalid emails get 422. Regression suites iter16 and iter11 also pass (26 + 6 tests). UI at 375x667: the content approve toast says 'Disetujui — undang email pembeli ke Google Drive' and the tip approve toast still says 'Disetujui — alert dikirim ke overlay'. TipSheet shows 'Harga Rp 20.000 + kode unik 26' for content and 'Tip Rp 5.000 + kode unik 27' for a tip. The Settings 'Kelola' label stays on one line (20px tall, 150x52 button). /content/edit?id=nonexistent shows content-missing. content-thumb-remove is visible when a thumbnail is set and disappears after a tap, and saving stores thumbnail_id ''.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "content/edit save/delete/back", "issue": "router.back() shows the dev 'GO_BACK was not handled' error when the edit screen was opened directly by URL with no history (web deep-link or reload). Save still works. Suggest router.canGoBack() ? router.back() : router.replace('/content').", "testID": "content-save-button", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter17_konten_fixes.py", "/app/backend/tests/iter17_ui_setup.py", "/app/test_reports/pytest/iter17.xml"],
+  "action_items": [
+    "(Low) content/edit.tsx: fall back to router.replace('/content') when !router.canGoBack()",
+    "(Low) content/edit.tsx: if the list query errors, the screen still shows 'Memuat…' forever. Show an error or retry state when list.isError",
+    "(Observation) The inbox 'Hari ini · N tip' stat counts approved content purchases as tips (Rp 20rb, 1 tip after one purchase). Check that this is intended."
+  ],
+  "critical_code_review_comments": [
+    "server.py delete_media: contents.update_many cleanup is correct. Contents that already had a dangling thumbnail_id before this fix are not migrated, but saving them with '' now works through the remove button."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter17_konten_fixes.py", "/app/backend/tests/iter17_ui_setup.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_i17 contents, media and tips. All were deleted by id (verified none left). QRIS, PIN and overlay settings were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python iter17_ui_setup.py setup|cleanup' (in /app/backend/tests) to create or delete a content with a thumbnail, a pending content purchase and a pending tip. State is kept in /tmp/i17.json. Admin token is in /tmp/tok. UI auth: localStorage admin_token = JSON.stringify(token)."
+}

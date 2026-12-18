@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
@@ -192,6 +192,10 @@ class Tip(BaseModel):
     message: str = ""
     status: Literal["waiting", "pending", "approved", "rejected"] = "waiting"
     is_test: bool = False
+    kind: Literal["tip", "content"] = "tip"
+    content_id: str = ""
+    content_title: str = ""
+    email: str = ""
     created_at: str = Field(default_factory=lambda: iso(now()))
     claimed_at: Optional[str] = None
     approved_at: Optional[str] = None
@@ -273,7 +277,7 @@ async def check_overlay_key(key: str) -> Settings:
 
 async def goal_progress(s: Settings) -> int:
     pipeline = [
-        {"$match": {"status": "approved", "is_test": False, "approved_at": {"$gte": s.goal_started_at}}},
+        {"$match": {"status": "approved", "is_test": False, "kind": {"$ne": "content"}, "approved_at": {"$gte": s.goal_started_at}}},
         {"$group": {"_id": None, "sum": {"$sum": "$amount"}}},
     ]
     res = await db.tips.aggregate(pipeline).to_list(1)
@@ -333,7 +337,7 @@ async def admin_links(request: Request, _=Depends(require_admin)):
     base = public_base(request)
     k = s.overlay_key
     return {"base": base, "tip_url": f"{base}/api/tip", "alert_url": f"{base}/api/overlay/alert?key={k}",
-            "goal_url": f"{base}/api/overlay/goal?key={k}", "qr_url": f"{base}/api/overlay/qr?key={k}",
+            "goal_url": f"{base}/api/overlay/goal?key={k}", "qr_url": f"{base}/api/overlay/qr?key={k}", "content_url": f"{base}/api/konten",
             "is_preview": "preview.emergentagent.com" in base}
 
 
@@ -594,6 +598,7 @@ async def delete_media(mid: str, _=Depends(require_admin)):
         upd["alert.sound_source"] = "preset"
     if upd:
         await save_settings(upd)
+    await db.contents.update_many({"thumbnail_id": mid}, {"$set": {"thumbnail_id": ""}})
     _media_cache.pop(mid, None)
     return {"ok": True}
 
@@ -712,6 +717,100 @@ async def create_tip(body: TipCreate):
             "expires_at": iso(expires)}
 
 
+# ---------------- Konten (paid content) ----------------
+EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class ContentIn(BaseModel):
+    thumbnail_id: str = ""
+    title: str = Field(min_length=1, max_length=80)
+    caption: str = Field("", max_length=140)
+    description: str = Field("", max_length=2000)
+    price: int = Field(ge=1000, le=100_000_000)
+    drive_link: str = Field(min_length=8, max_length=500, pattern=r"^https?://")
+    active: bool = True
+
+
+class Content(ContentIn):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    created_at: str = Field(default_factory=lambda: iso(now()))
+
+
+PUBLIC_CONTENT_FIELDS = {"_id": 0, "id": 1, "thumbnail_id": 1, "title": 1, "caption": 1, "description": 1, "price": 1}
+
+
+async def _check_thumb(tid: str):
+    if tid and not await db.media.find_one({"id": tid, "kind": "image", "deleted": False}):
+        raise HTTPException(400, "Thumbnail tidak ditemukan")
+
+
+@api.get("/admin/contents", response_model=list[Content])
+async def admin_contents(_=Depends(require_admin)):
+    docs = await db.contents.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return [Content(**d) for d in docs]
+
+
+@api.post("/admin/contents", response_model=Content)
+async def create_content(body: ContentIn, _=Depends(require_admin)):
+    await _check_thumb(body.thumbnail_id)
+    c = Content(**body.model_dump())
+    await db.contents.insert_one(c.model_dump())
+    return c
+
+
+@api.put("/admin/contents/{cid}", response_model=Content)
+async def update_content(cid: str, body: ContentIn, _=Depends(require_admin)):
+    await _check_thumb(body.thumbnail_id)
+    res = await db.contents.update_one({"id": cid}, {"$set": body.model_dump()})
+    if not res.matched_count:
+        raise HTTPException(404, "Konten tidak ditemukan")
+    return Content(**await db.contents.find_one({"id": cid}, {"_id": 0}))
+
+
+@api.delete("/admin/contents/{cid}")
+async def delete_content(cid: str, _=Depends(require_admin)):
+    res = await db.contents.delete_one({"id": cid})
+    if not res.deleted_count:
+        raise HTTPException(404, "Konten tidak ditemukan")
+    return {"ok": True}
+
+
+@api.get("/public/contents")
+async def public_contents():
+    s = await get_settings()
+    docs = await db.contents.find({"active": True}, PUBLIC_CONTENT_FIELDS).sort("created_at", -1).to_list(500)
+    return {"creator_name": s.creator_name, "qris_ready": bool(s.qris_payload), "contents": docs}
+
+
+class BuyBody(BaseModel):
+    name: str = Field(min_length=1, max_length=30)
+    email: Annotated[str, BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v),
+                     Field(min_length=5, max_length=120, pattern=EMAIL_RE)]
+
+
+@api.post("/public/contents/{cid}/buy")
+async def buy_content(cid: str, body: BuyBody):
+    s = await get_settings()
+    if not s.qris_payload:
+        raise HTTPException(400, "Creator belum mengatur QRIS")
+    c = await db.contents.find_one({"id": cid, "active": True}, {"_id": 0})
+    if not c:
+        raise HTTPException(404, "Konten tidak tersedia")
+    code = await next_unique_code()
+    tip = Tip(name=censor(s.message.blocked_words, " ".join(body.name.split())), amount=c["price"], unique_code=code,
+              total=c["price"] + code, kind="content", content_id=cid, content_title=c["title"],
+              email=body.email.strip().lower())
+    await db.tips.insert_one(tip.to_mongo())
+    payload = qris.to_dynamic(s.qris_payload, tip.total)
+    expires = datetime.fromisoformat(tip.created_at) + timedelta(minutes=PAY_WINDOW_MIN)
+    return {"tip": tip.model_dump(), "qr": qr_data_uri(payload), "merchant": s.qris_merchant, "expires_at": iso(expires)}
+
+
+@api.get("/konten", response_class=HTMLResponse)
+async def content_page():
+    return HTMLResponse(pages.CONTENT_PAGE)
+
+
 @api.post("/public/tips/{tip_id}/paid")
 async def claim_paid(tip_id: str):
     doc = await db.tips.find_one({"id": tip_id})
@@ -735,7 +834,7 @@ async def tip_status(tip_id: str):
 @api.get("/overlay/data/alerts")
 async def overlay_alerts(key: str, after: str):
     s = await check_overlay_key(key)
-    docs = await db.tips.find({"status": "approved", "approved_at": {"$gt": after},
+    docs = await db.tips.find({"status": "approved", "approved_at": {"$gt": after}, "kind": {"$ne": "content"},
                                "$or": [{"amount": {"$gte": s.alert.min_amount}}, {"is_test": True}]}
                               ).sort("approved_at", 1).limit(20).to_list(20)
     tips = [Tip.from_mongo(d) for d in docs]

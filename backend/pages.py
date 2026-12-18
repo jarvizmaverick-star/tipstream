@@ -391,3 +391,109 @@ async function poll(){
 }
 poll(); setInterval(poll, 4000);
 </script></body></html>"""
+
+
+TIP_CSS = TIP_PAGE[TIP_PAGE.index("<style>") + 7:TIP_PAGE.index("</style>")]
+
+CONTENT_PAGE = r"""<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Konten</title>""" + FONTS + "<style>" + TIP_CSS + r"""
+.grid{display:grid;gap:14px;margin-top:24px}
+.item{display:flex;gap:14px;background:rgba(23,23,23,.72);border:1px solid #262626;border-radius:20px;padding:12px;cursor:pointer;transition:transform .12s,border-color .2s;animation:rise .35s ease-out both;text-align:left;color:inherit;font:inherit;width:100%}
+.item:active{transform:scale(.98)} .item:hover{border-color:#444}
+.th{width:92px;height:92px;border-radius:14px;background:#111 center/cover no-repeat;flex-shrink:0}
+.it{font:800 17px Outfit;line-height:1.2}
+.ic{color:#a3a3a3;font-size:13px;margin-top:4px;line-height:1.4}
+.ip{font:800 15px Outfit;margin-top:8px}
+.hero{width:100%;aspect-ratio:16/10;border-radius:18px;background:#111 center/cover no-repeat;margin-bottom:16px}
+.desc{color:#cfcfcf;font-size:14px;line-height:1.6;white-space:pre-wrap;margin-top:10px}
+.back{background:none;border:0;color:#a3a3a3;font:600 14px 'Plus Jakarta Sans';cursor:pointer;margin-bottom:12px;padding:8px 0}
+.empty{color:#808080;text-align:center;padding:40px 0}
+</style></head><body><div class="wrap">
+<div class="badge"><span class="dot"></span>Konten Eksklusif</div>
+<h1 id="name">…</h1><p class="greet">Beli konten, bayar via QRIS, lalu kamu diundang ke Google Drive lewat email.</p>
+<div id="main"><div class="state"><div class="ring"></div></div></div>
+<div class="foot">PEMBAYARAN VIA QRIS · DIVERIFIKASI MANUAL</div>
+</div>
+<script>""" + COMMON_JS + r"""
+const main = document.getElementById('main');
+let D, cur, tip, timerInt, pollInt;
+const click = () => tone(520, 760, .12, .25);
+const thumb = c => c.thumbnail_id ? `background-image:url('/api/media/${c.thumbnail_id}')` : '';
+async function j(url, opt){ const r = await fetch(url, opt || {}); const d = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(typeof d.detail==='string'?d.detail:'Terjadi kesalahan'); return d; }
+async function init(){
+  try{ D = await j('/api/public/contents'); }catch(e){ main.innerHTML='<div class="empty">Gagal memuat konten. Muat ulang halaman.</div>'; return; }
+  document.getElementById('name').textContent = 'Konten ' + D.creator_name; document.title = 'Konten ' + D.creator_name;
+  list();
+}
+function list(){
+  clearInterval(timerInt); clearInterval(pollInt);
+  if(!D.contents.length){ main.innerHTML = '<div class="empty" data-testid="content-empty">Belum ada konten.</div>'; return; }
+  main.innerHTML = '<div class="grid">' + D.contents.map((c,i) => `<button class="item" data-i="${i}" style="animation-delay:${Math.min(i,6)*40}ms" data-testid="content-item-${c.id}">
+    <div class="th" style="${thumb(c)}"></div><div><div class="it">${esc(c.title)}</div><div class="ic">${esc(c.caption)}</div><div class="ip">${rp(c.price)}</div></div></button>`).join('') + '</div>';
+  main.querySelectorAll('.item').forEach(b => b.onclick = () => { click(); detail(D.contents[+b.dataset.i]); });
+}
+function detail(c){
+  cur = c; window.scrollTo(0,0);
+  main.innerHTML = `<div class="card"><button class="back" id="back" data-testid="content-back-button">← Semua konten</button>
+  ${c.thumbnail_id ? `<div class="hero" style="${thumb(c)}"></div>` : ''}
+  <div class="big" data-testid="content-detail-title">${esc(c.title)}</div><div class="ic">${esc(c.caption)}</div>
+  <div class="desc">${esc(c.description)}</div><div class="total" style="text-align:left">${rp(c.price)}</div>
+  ${D.qris_ready ? `<label style="margin-top:20px">Nama kamu</label><input id="f-name" maxlength="30" placeholder="Nama" data-testid="buy-name-input">
+  <label>Email Google</label><input id="f-email" type="email" maxlength="120" placeholder="nama@gmail.com" autocapitalize="none" data-testid="buy-email-input">
+  <p class="muted" style="text-align:left">Email ini yang akan diundang ke Google Drive. Pastikan benar.</p>
+  <button class="btn" id="go" data-testid="buy-submit-button">Beli & Bayar</button><div class="err" id="err" data-testid="buy-error"></div>` : '<p class="muted">Pembayaran belum tersedia.</p>'}</div>`;
+  document.getElementById('back').onclick = list;
+  const go = document.getElementById('go'); if(go) go.onclick = buy;
+}
+async function buy(){
+  const err = document.getElementById('err'), btn = document.getElementById('go');
+  const name = document.getElementById('f-name').value.trim(), email = document.getElementById('f-email').value.trim();
+  if(!name) return err.textContent = 'Isi nama kamu dulu ya';
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err.textContent = 'Email tidak valid';
+  click(); btn.disabled = true; btn.textContent = 'Membuat QRIS…'; err.textContent = '';
+  try{ const d = await j(`/api/public/contents/${cur.id}/buy`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, email})}); tip = d.tip; showQr(d); }
+  catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = 'Beli & Bayar'; }
+}
+function showQr(d){
+  main.innerHTML = `<div class="card"><p class="muted" style="margin:0 0 10px">${esc(cur.title)} · scan dengan e-wallet / m-banking apa saja</p>
+  <div class="qr"><img src="${d.qr}" alt="QRIS" data-testid="buy-qris-image"></div>
+  <div class="total" data-testid="buy-total">${rp(tip.total)}</div>
+  <p class="muted">Bayar <b>tepat</b> sesuai nominal (termasuk kode unik ${tip.unique_code}) agar mudah diverifikasi.<br>${esc(d.merchant)}</p>
+  <div class="timer" id="timer"></div>
+  <button class="btn" id="paid" data-testid="buy-paid-button">Saya sudah bayar</button>
+  <div class="err" id="paid-err" data-testid="buy-paid-error"></div>
+  <button class="btn ghost" id="cancel" data-testid="buy-cancel-button">Batal</button></div>`;
+  const end = new Date(d.expires_at).getTime();
+  const tick = () => { const s = Math.max(0, Math.floor((end-Date.now())/1000)); const el = document.getElementById('timer'); if(!el) return;
+    el.textContent = s ? `Berlaku ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}` : 'Waktu QRIS habis. Kalau kamu sudah bayar, tetap tekan "Saya sudah bayar".';
+    if(!s) clearInterval(timerInt); };
+  tick(); timerInt = setInterval(tick, 1000);
+  document.getElementById('cancel').onclick = () => detail(cur);
+  const paid = document.getElementById('paid'), perr = document.getElementById('paid-err'); let sending = false;
+  paid.onclick = async () => {
+    if(sending) return; sending = true; click(); paid.disabled = true; paid.textContent = 'Mengirim konfirmasi…'; perr.textContent = '';
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 15000);
+    try{ const r = await j(`/api/public/tips/${tip.id}/paid`, {method:'POST', signal: ctrl.signal}); clearTimeout(to); clearInterval(timerInt);
+      if(r.status === 'approved' || r.status === 'rejected') return done(r.status === 'approved'); waiting(); }
+    catch(e){ clearTimeout(to); perr.textContent = (e.name === 'AbortError' ? 'Koneksi lambat.' : 'Gagal terhubung.') + ' Tekan tombol lagi untuk mencoba ulang — aman diulang.';
+      paid.disabled = false; paid.textContent = 'Coba lagi: Saya sudah bayar'; perr.scrollIntoView({behavior:'smooth', block:'center'}); }
+    finally{ sending = false; }
+  };
+}
+function waiting(){
+  main.innerHTML = `<div class="card"><div class="state" data-testid="buy-waiting-state"><div class="ring"></div><div class="big">Menunggu verifikasi</div>
+  <p class="muted">Creator sedang mengecek pembayaran kamu untuk <b>${esc(cur.title)}</b>. Halaman ini akan berubah otomatis.</p></div></div>`;
+  pollInt = setInterval(async () => { try{ const s = await j(`/api/public/tips/${tip.id}`);
+    if(s.status === 'approved' || s.status === 'rejected'){ clearInterval(pollInt); done(s.status === 'approved'); } }catch(e){} }, 3000);
+}
+function done(ok){
+  if(ok){ tone(523,540,.35,.3); tone(784,800,.5,.25,.12); }
+  main.innerHTML = `<div class="card"><div class="state" data-testid="buy-result-state"><div class="big">${ok ? 'Pembayaran berhasil' : 'Pembayaran ditolak'}</div>
+  <p class="muted">${ok ? `Pembayaran berhasil, kamu akan diundang ke Google Drive lewat email <b>${esc(tip.email)}</b>.` : 'Pembayaran tidak ditemukan. Hubungi creator jika kamu sudah membayar.'}</p>
+  <button class="btn ghost" id="again" data-testid="buy-back-button">Lihat konten lain</button></div></div>`;
+  document.getElementById('again').onclick = list;
+}
+init();
+</script></body></html>"""

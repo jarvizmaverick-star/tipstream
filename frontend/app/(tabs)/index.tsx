@@ -68,7 +68,7 @@ export default function Inbox() {
     try {
       await api(`/admin/tips/${selected.id}/${approve ? "approve" : "reject"}`, { method: "POST" });
       feedback(approve ? "success" : "toggle_off", approve ? "success" : "medium");
-      toast(approve ? "Disetujui — alert dikirim ke overlay" : "Tip ditolak");
+      toast(approve ? (selected.kind === "content" ? "Disetujui — undang email pembeli ke Google Drive" : "Disetujui — alert dikirim ke overlay") : "Ditolak");
       setSelected(null);
       qc.invalidateQueries({ queryKey: ["tips"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
@@ -124,7 +124,7 @@ export default function Inbox() {
                     <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.amount}>{rp(item.total)}</Text>
                   </View>
-                  <Text style={styles.msg} numberOfLines={1}>{item.message || "Tanpa pesan"}</Text>
+                  <Text style={styles.msg} numberOfLines={1}>{item.kind === "content" ? `Konten · ${item.content_title} · ${item.email}` : item.message || "Tanpa pesan"}</Text>
                   <Text style={styles.time}>{new Date(item.claimed_at || item.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} · kode {item.unique_code}</Text>
                 </View>
               </PressableScale>

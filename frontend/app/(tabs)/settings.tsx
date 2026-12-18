@@ -152,6 +152,16 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
+        <SectionLabel>Konten berbayar</SectionLabel>
+        <Card testID="content-settings-card">
+          <Text style={styles.hint}>Jual konten (thumbnail, judul, caption, deskripsi, harga). Pembeli bayar via QRIS, lalu kamu undang email-nya ke Google Drive.</Text>
+          {links.data ? <Text style={[styles.link, { textAlign: "left" }]} selectable testID="content-link-text">{links.data.content_url}</Text> : null}
+          <View style={styles.row}>
+            <Button label="Kelola" icon="package" onPress={() => router.push("/content")} style={{ flex: 1 }} testID="manage-content-button" />
+            <Button label="Salin Link" icon="copy" variant="ghost" onPress={async () => { if (!links.data) return; await Clipboard.setStringAsync(links.data.content_url); feedback("success", "success"); toast("Link konten disalin"); }} style={{ flex: 1 }} testID="copy-content-link-button" />
+          </View>
+        </Card>
+
         <SectionLabel>QRIS pembayaran</SectionLabel>
         <Card testID="qris-card">
           <View style={styles.qrisRow}>

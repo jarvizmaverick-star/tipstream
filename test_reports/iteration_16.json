@@ -1,0 +1,44 @@
+{
+  "summary": "Tested the Konten (paid content) feature end to end. Backend: 16/16 pytest pass. Covered admin CRUD with JWT, 401 without a token, validation (empty title, price<1000, non-http(s) drive_link, unknown thumbnail_id), public listing with only the 6 allowed fields, inactive content hidden, no drive link in /api/public/contents, the /api/konten HTML or the buy response, buy validation (bad email -> 422, inactive/unknown -> 404), kind=content tip doc with email lowercased, amount=price, total=price+code, sequential codes and 60-min expires_at, the paid -> pending -> approve flow, and that content purchases stay out of overlay alerts and goal_current. Normal tips still work end to end. Public page UI (390x844): list -> detail -> name/email validation -> QRIS -> inline paid-retry on an aborted request (button stays enabled) -> waiting -> admin approve -> result text 'Pembayaran berhasil, kamu akan diundang ke Google Drive lewat email ...' -> back to list. Drive link never in the DOM. Expo app: Pengaturan content card (link text, copy toast, manage), /content list, add with all 3 validation toasts, create, edit (prefill + hide toggle -> 'Disembunyikan' and hidden publicly), 2-tap delete, Inbox card 'Konten · title · email', TipSheet content info, copy email, open Drive (correct URL), approve via Setujui. All passed. Found 1 medium bug and a few minor copy/UX issues, listed below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/admin/media/{mid}", "issue": "Deleting an image used as a content thumbnail does not clear contents.thumbnail_id. Result: the public page shows a broken thumbnail (/api/media returns 404), and every later PUT /api/admin/contents/{id} on that content fails with 400 'Thumbnail tidak ditemukan' because _check_thumb rejects the leftover id. The edit screen has no way to remove a thumbnail, so the admin cannot save that content without uploading a new one. Reproduced via API. Fix: in delete_media add `await db.contents.update_many({'thumbnail_id': mid}, {'$set': {'thumbnail_id': ''}})`."},
+      {"endpoint": "POST /api/public/contents/{id}/buy", "issue": "The email regex check runs before .strip(), so an email with leading/trailing spaces gets a 422 and the server-side strip never runs. The public page trims client-side, so users are not affected. Fix: add a field_validator that strips before checking the pattern."},
+      {"endpoint": "GET /api/admin/stats, /api/admin/history*", "issue": "today_total/today_count and the monthly history include content purchases (no kind filter). The Inbox shows 'Hari ini · 2 tip' when one of them is a content purchase. The goal is correctly unaffected. This may be fine as revenue, but the 'tip' label is misleading. Main agent should decide."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Inbox approve toast", "issue": "Approving a content purchase shows 'Disetujui — alert dikirim ke overlay', but content purchases never go to the overlay. Show a content-specific toast (e.g. 'Disetujui — undang email ke Google Drive') when tip.kind==='content'. Reference: /app/frontend/app/(tabs)/index.tsx:71", "testID": "tip-approve-button", "priority": "MEDIUM"},
+      {"component": "TipSheet breakdown", "issue": "Content purchases show 'Tip Rp 20.000 + kode unik 18'. Should read 'Harga konten ...' for kind==='content'. Reference: /app/frontend/src/components/TipSheet.tsx:36", "testID": "tip-sheet-total", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Pengaturan content-settings-card", "issues": ["'Kelola Konten' label wraps onto 2 lines inside the 158px half-width button at 390px width ('Kelola' / 'Konten'). Shorten it to 'Kelola' or stack the buttons."]},
+      {"screen": "content/edit", "issues": ["If id is given but not found in the list (e.g. deleted elsewhere), the screen shows 'Memuat…' forever. Add a not-found state."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter16_konten.py", "/app/test_reports/pytest/iter16.xml"],
+  "action_items": [
+    "MEDIUM: delete_media should clear thumbnail_id on contents that use it, and/or add a 'remove thumbnail' option in content/edit.tsx (server.py ~587).",
+    "MEDIUM: index.tsx:71 approve toast should not say 'alert dikirim ke overlay' for kind==='content'.",
+    "LOW: TipSheet.tsx:36 should say 'Harga konten' instead of 'Tip' for content purchases.",
+    "LOW: BuyBody email should be stripped before regex validation (field_validator mode='before').",
+    "LOW: Decide whether /admin/stats today_count/total and history should separate content sales from tips (Inbox label says 'tip').",
+    "LOW: Shorten the 'Kelola Konten' button label (wraps). Add a not-found state in content/edit.tsx."
+  ],
+  "critical_code_review_comments": [
+    "Drive link isolation is correct: PUBLIC_CONTENT_FIELDS projection, buy response built from Tip (no drive_link), and the page JS never references it.",
+    "_decide/approve is shared with tips. Content tips are excluded from goal_progress and overlay_alerts via kind != content. Correct.",
+    "TipSheet fetches /admin/contents only when kind==='content'. If the content was deleted after purchase, the open-drive button is simply hidden (OK)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter16_konten.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% of tested flows functional. 2 copy/UX bugs and 1 medium data-integrity bug found."},
+  "seed_data_creation": "None left behind. Deleted contents 'TEST Preset Pack' (/tmp/cid), TEST_UI Pack, TEST_AppKonten, TEST_Thumb. Deleted tips named TEST_* / Ani from test_database.tips (5 docs incl. an older rejected 'TEST_viewer'). One uploaded sample image media was soft-deleted via the API. QRIS/PIN/overlay settings were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin JWT in /tmp/tok. The ingress returns 403 to python urllib (User-Agent). Use requests/curl/page.request. Expo web routes: /settings, /content, /content/edit?id=. Public page: /api/konten. pytest.ini enables xdist (-n). The thumbnail upload via image picker is not automatable.",
+  "rca_of_issue": "Dangling thumbnail: delete_media only cleans settings.alert.* references, not the new contents collection. _check_thumb then rejects the stale id on every update."
+}

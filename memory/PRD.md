@@ -103,6 +103,13 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - Settings shows a status pill: green "Aktif 24/7" in production, a warning on preview links.
 - Overlay URLs are no longer cut off.
 
+## Implemented (2026-11-29, Konten)
+- **Admin CRUD:** contents have a thumbnail (stored in object storage), title, caption, description, price, Drive link (admin only) and an active flag. Managed at /content and /content/edit.
+- **Public page /api/konten:** list and detail, buyer enters name and Google email, then pays with the same QRIS flow as tips (sequential unique code, 60-minute window, retry-safe "Saya sudah bayar").
+- Purchases are stored as tips with `kind='content'` and land in Kotak Verifikasi, which shows the content title and the buyer's email with copy and "Buka Drive" buttons.
+- After approval the buyer sees "Pembayaran berhasil, kamu akan diundang ke Google Drive lewat email".
+- Content purchases are excluded from overlay alerts and the goal; tip features are unchanged.
+
 ## Backlog
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.

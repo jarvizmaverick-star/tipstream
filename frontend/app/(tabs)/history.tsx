@@ -115,7 +115,7 @@ export default function History() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.msg} numberOfLines={1}>{item.message || "Tanpa pesan"}</Text>
+                  <Text style={styles.msg} numberOfLines={1}>{item.kind === "content" ? `Konten · ${item.content_title} · ${item.email}` : item.message || "Tanpa pesan"}</Text>
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={styles.amount}>{rp(item.amount)}</Text>

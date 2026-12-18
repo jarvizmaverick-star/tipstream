@@ -1,10 +1,12 @@
 import Feather from "@react-native-vector-icons/feather";
+import { useQuery } from "@tanstack/react-query";
+import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Linking, Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { rp, type Tip } from "@/src/api";
-import { Button } from "@/src/components/ui";
+import { api, rp, type Content, type Tip } from "@/src/api";
+import { Button, useToast } from "@/src/components/ui";
 import { fonts, makeStyles, useTheme } from "@/src/theme";
 
 export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending, onDelete }: {
@@ -15,6 +17,9 @@ export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending, onDele
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [confirmReject, setConfirmReject] = useState(false);
+  const toast = useToast();
+  const contents = useQuery({ queryKey: ["contents"], queryFn: () => api<Content[]>("/admin/contents"), enabled: tip?.kind === "content" });
+  const drive = contents.data?.find((c) => c.id === tip?.content_id)?.drive_link;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lastId, setLastId] = useState<string | null>(null);
   if ((tip?.id ?? null) !== lastId) { setLastId(tip?.id ?? null); setConfirmReject(false); setConfirmDelete(false); }
@@ -28,10 +33,28 @@ export function TipSheet({ tip, onClose, onDecide, busy, onMoveToPending, onDele
           <Text style={styles.total} testID="tip-sheet-total">{rp(tip.total)}</Text>
           <View style={styles.codeRow}>
             <Feather name="hash" size={14} color={colors.muted} />
-            <Text style={styles.code}>Tip {rp(tip.amount)} + kode unik {tip.unique_code}</Text>
+            <Text style={styles.code}>{tip.kind === "content" ? "Harga" : "Tip"} {rp(tip.amount)} + kode unik {tip.unique_code}</Text>
           </View>
           <View style={styles.box}>
-            <Row label="Pengirim" value={tip.name} />
+            {tip.kind === "content" ? (
+              <View style={styles.contentBox} testID="tip-sheet-content-info">
+                <View style={styles.badge}><Feather name="package" size={12} color={colors.onBrandPrimary} /><Text style={styles.badgeT}>PEMBELIAN KONTEN</Text></View>
+                <Text style={styles.contentT} testID="tip-sheet-content-title">{tip.content_title}</Text>
+                <Pressable onPress={() => { Clipboard.setStringAsync(tip.email || ""); toast("Email disalin"); }} style={styles.emailRow} testID="tip-sheet-copy-email">
+                  <Feather name="mail" size={14} color={colors.onSurface} />
+                  <Text style={styles.emailT} selectable testID="tip-sheet-email">{tip.email}</Text>
+                  <Feather name="copy" size={14} color={colors.muted} />
+                </Pressable>
+                {drive ? (
+                  <Pressable onPress={() => Linking.openURL(drive)} style={styles.emailRow} testID="tip-sheet-open-drive">
+                    <Feather name="folder" size={14} color={colors.onSurface} />
+                    <Text style={styles.emailT} numberOfLines={1}>Buka Google Drive untuk undang email</Text>
+                    <Feather name="external-link" size={14} color={colors.muted} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            <Row label={tip.kind === "content" ? "Pembeli" : "Pengirim"} value={tip.name} />
             <Row label={tip.claimed_at ? "Waktu klaim" : "QRIS dibuat"} value={wibLabel(tip.claimed_at || tip.created_at)} />
             <Row label="Status" value={STATUS[tip.status]} />
             {tip.message ? <Text style={styles.msg}>“{tip.message}”</Text> : null}
@@ -93,5 +116,11 @@ const useStyles = makeStyles((c) => ({
   rl: { color: c.muted, fontFamily: fonts.text, fontSize: 13 },
   rv: { color: c.onSurface, fontFamily: fonts.text, fontSize: 14, fontWeight: "600", flexShrink: 1 },
   msg: { color: c.onSurfaceSecondary, fontFamily: fonts.text, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  contentBox: { gap: 8, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: c.border },
+  badge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", backgroundColor: c.brandPrimary, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  badgeT: { color: c.onBrandPrimary, fontFamily: fonts.text, fontSize: 10, fontWeight: "700", letterSpacing: 1 },
+  contentT: { color: c.onSurface, fontFamily: fonts.display, fontSize: 16, fontWeight: "800" },
+  emailRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12 },
+  emailT: { color: c.onSurface, fontFamily: fonts.text, fontSize: 14, fontWeight: "600", flex: 1 },
   actions: { flexDirection: "row", gap: 12, marginTop: 24 },
 }));

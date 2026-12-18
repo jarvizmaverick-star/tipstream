@@ -36,6 +36,12 @@ export type Tip = {
   id: string; name: string; amount: number; unique_code: number; total: number; message: string;
   status: "waiting" | "pending" | "approved" | "rejected"; created_at: string; claimed_at?: string | null;
   approved_at?: string | null;
+  kind?: "tip" | "content"; content_id?: string; content_title?: string; email?: string;
+};
+
+export type Content = {
+  id: string; thumbnail_id: string; title: string; caption: string; description: string; price: number;
+  drive_link: string; active: boolean; created_at: string;
 };
 
 export type AlertConfig = {
@@ -76,7 +82,7 @@ export type Stats = { pending: number; today_total: number; today_count: number;
 export type MediaItem = { id: string; kind: "image" | "audio"; name: string; content_type: string; size: number; created_at: string };
 export const mediaUrl = (id: string) => `${BASE}/api/media/${id}`;
 
-export type Links = { base: string; tip_url: string; alert_url: string; goal_url: string; qr_url: string; is_preview: boolean };
+export type Links = { base: string; tip_url: string; alert_url: string; goal_url: string; qr_url: string; content_url: string; is_preview: boolean };
 
 export const tipLink = () => `${BASE}/api/tip`;
 export const overlayUrl = (kind: "alert" | "goal" | "qr", key: string) => `${BASE}/api/overlay/${kind}?key=${key}`;
