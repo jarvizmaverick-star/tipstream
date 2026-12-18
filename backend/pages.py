@@ -75,10 +75,22 @@ background:linear-gradient(135deg,#fff 0%,#cfcfcf 100%);color:#000;transition:tr
 .pvb .t{font:600 14px Outfit;margin-top:6px;line-height:1.3}
 .pvb .m{font-size:13px;opacity:.85;margin-top:6px;line-height:1.4;word-break:break-word}
 .foot{text-align:center;color:#4a4a4a;font-size:12px;margin-top:28px;letter-spacing:.1em}
+.kw{display:none}
+.kh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.kt{font:800 20px Outfit}
+.ka{color:#a3a3a3;font-size:13px;text-decoration:none}
+.ki{display:flex;gap:12px;align-items:center;padding:10px;margin:0 -10px;border-radius:16px;text-decoration:none;color:inherit;transition:background .2s}
+.ki:hover,.ki:active{background:rgba(255,255,255,.05)}
+.kth{width:56px;height:56px;border-radius:12px;background:#111 center/cover no-repeat;flex-shrink:0;border:1px solid #262626}
+.kn{font:700 15px Outfit;line-height:1.2}
+.kc{color:#8a8a8a;font-size:12px;margin-top:3px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.kp{font:800 14px Outfit;margin-left:auto;white-space:nowrap;padding-left:8px}
 </style></head><body><div class="wrap">
 <div class="badge"><span class="dot"></span>Live Tipping</div>
 <h1 id="name">…</h1><p class="greet" id="greet"></p>
+<a class="chip" id="kjump" href="#konten" style="display:none;margin-top:16px;text-decoration:none" data-testid="tip-content-shortcut">Konten Berbayar ↓</a>
 <div class="card" id="card"><div class="state"><div class="ring"></div></div></div>
+<div class="card kw" id="konten" data-testid="tip-content-window"></div>
 <div class="foot">PEMBAYARAN VIA QRIS · DIVERIFIKASI MANUAL</div>
 </div>
 <script>""" + COMMON_JS + r"""
@@ -92,8 +104,21 @@ async function init(){
   document.getElementById('name').textContent = P.creator_name;
   document.getElementById('greet').textContent = P.greeting;
   document.title = 'Tip untuk ' + P.creator_name;
+  konten();
   if(!P.qris_ready){ card.innerHTML='<div class="state"><div class="big">Belum siap</div><p class="muted">Creator belum mengatur QRIS.</p></div>'; return; }
   form();
+}
+async function konten(){
+  try{
+    const D = await j('/api/public/contents'); if(!D.contents.length) return;
+    const k = document.getElementById('konten'), list = D.contents.slice(0, 4);
+    k.innerHTML = `<div class="kh"><div class="kt">Konten Berbayar</div><a class="ka" href="/api/konten" data-testid="tip-content-see-all">Lihat semua (${D.contents.length}) →</a></div>` +
+      list.map(c => `<a class="ki" href="/api/konten?c=${encodeURIComponent(c.id)}" data-testid="tip-content-item-${c.id}">
+      <div class="kth" style="${c.thumbnail_id ? `background-image:url('/api/media/${c.thumbnail_id}')` : ''}"></div>
+      <div style="min-width:0"><div class="kn">${esc(c.title)}</div><div class="kc">${esc(c.caption)}</div></div><div class="kp">${rp(c.price)}</div></a>`).join('') +
+      `<a class="btn ghost" href="/api/konten" style="display:block;text-align:center;text-decoration:none;margin-top:16px" data-testid="tip-content-open-button">Buka Toko Konten</a>`;
+    k.style.display = 'block'; document.getElementById('kjump').style.display = 'inline-block';
+  }catch(e){}
 }
 function form(){
   card.style.animation='none'; card.offsetHeight; card.style.animation='';
@@ -413,7 +438,7 @@ CONTENT_PAGE = r"""<!doctype html><html lang="id"><head><meta charset="utf-8">
 <div class="badge"><span class="dot"></span>Konten Eksklusif</div>
 <h1 id="name">…</h1><p class="greet">Beli konten, bayar via QRIS, lalu kamu diundang ke Google Drive lewat email.</p>
 <div id="main"><div class="state"><div class="ring"></div></div></div>
-<div class="foot">PEMBAYARAN VIA QRIS · DIVERIFIKASI MANUAL</div>
+<div class="foot">PEMBAYARAN VIA QRIS · DIVERIFIKASI MANUAL<br><a href="/api/tip" style="color:#808080;display:inline-block;margin-top:10px" data-testid="content-to-tip-link">← Kirim tip</a></div>
 </div>
 <script>""" + COMMON_JS + r"""
 const main = document.getElementById('main');
@@ -425,7 +450,8 @@ async function j(url, opt){ const r = await fetch(url, opt || {}); const d = awa
 async function init(){
   try{ D = await j('/api/public/contents'); }catch(e){ main.innerHTML='<div class="empty">Gagal memuat konten. Muat ulang halaman.</div>'; return; }
   document.getElementById('name').textContent = 'Konten ' + D.creator_name; document.title = 'Konten ' + D.creator_name;
-  list();
+  const pick = D.contents.find(c => c.id === new URLSearchParams(location.search).get('c'));
+  pick ? detail(pick) : list();
 }
 function list(){
   clearInterval(timerInt); clearInterval(pollInt);

@@ -114,3 +114,7 @@ Indonesian livestream tipping app (my own version of Sociabuzz). Theme: minimali
 - P1: Top 10 supporter overlay.
 - P1: Tip history export, and auto-expire waiting tips.
 - P2: Custom sound upload, media/TTS alerts, rate limiting on public tip creation.
+
+## Tip page → Konten window (Dec 2026)
+- /api/tip shows 'Konten Berbayar' card (up to 4 items, link per item to /api/konten?c=<id>, 'Lihat semua', 'Buka Toko Konten') + shortcut chip under header; hidden when no active content.
+- /api/konten supports ?c=<id> deep link and has '← Kirim tip' link.
